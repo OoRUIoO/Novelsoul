@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Novelsoul/Localization.cs" Link="Localization.cs"/>
+    <Compile Include="../Novelsoul/Strings.cs" Link="Strings.cs"/>
+    <Compile Include="../Novelsoul/Strings.Writer.cs" Link="Strings.Writer.cs"/>
+    <Compile Include="../Novelsoul/Strings.Knowledge.cs" Link="Strings.Knowledge.cs"/>
+    <Compile Include="../Novelsoul/Strings.Map.cs" Link="Strings.Map.cs"/>
+    <Compile Include="../Novelsoul/Strings.Relations.cs" Link="Strings.Relations.cs"/>
+    <Compile Include="../Novelsoul/Storage.cs" Link="Storage.cs"/>
+    <Compile Include="../Novelsoul/KnowledgeBase.cs" Link="KnowledgeBase.cs"/>
+    <Compile Include="../Novelsoul/NovelTemplates.cs" Link="NovelTemplates.cs"/>
+    <Compile Include="../Novelsoul/MapModel.cs" Link="MapModel.cs"/>
+    <Compile Include="../Novelsoul/MapAssets.cs" Link="MapAssets.cs"/>
+    <Compile Include="../Novelsoul/TerrainModel.cs" Link="TerrainModel.cs"/>
+    <Compile Include="../Novelsoul/MapTemplateModel.cs" Link="MapTemplateModel.cs"/>
+    <Compile Include="../Novelsoul/MapTemplateStore.cs" Link="MapTemplateStore.cs"/>
+    <Compile Include="../Novelsoul/ManuscriptText.cs" Link="ManuscriptText.cs"/>
+    <Compile Include="../Novelsoul/Strings.Day16.cs" Link="Strings.Day16.cs"/>
+    <Compile Include="../Novelsoul/Strings.Codex.cs" Link="Strings.Codex.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task19.cs" Link="Strings.Task19.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task20.cs" Link="Strings.Task20.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task20_5.cs" Link="Strings.Task20_5.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task21.cs" Link="Strings.Task21.cs"/>
+    <Compile Include="../Novelsoul/BuiltInShowcaseBooks.cs" Link="BuiltInShowcaseBooks.cs"/>
+    <Compile Include="../Novelsoul/TxtBookImporter.cs" Link="TxtBookImporter.cs"/>
+    <Compile Include="../Novelsoul/AiSettings.cs" Link="AiSettings.cs"/>
+    <Compile Include="../Novelsoul/OllamaClient.cs" Link="OllamaClient.cs"/>
+    <Compile Include="../Novelsoul/AiContextBuilder.cs" Link="AiContextBuilder.cs"/>
+    <Compile Include="../Novelsoul/AiLoreExtractor.cs" Link="AiLoreExtractor.cs"/>
+    <Compile Include="../Novelsoul/AiImagePromptGenerator.cs" Link="AiImagePromptGenerator.cs"/>
+    <Compile Include="../Novelsoul/AiComicScriptGenerator.cs" Link="AiComicScriptGenerator.cs"/>
+    <Compile Include="../Novelsoul/MemoModel.cs" Link="MemoModel.cs"/>
+    <Compile Include="../Novelsoul/CodexModel.cs" Link="CodexModel.cs"/>
+    <Compile Include="../Novelsoul/CharacterModel.cs" Link="CharacterModel.cs"/>
+    <Compile Include="../Novelsoul/RelationGraph.cs" Link="RelationGraph.cs"/>
+    <Compile Include="../Novelsoul/WorkspaceState.cs" Link="WorkspaceState.cs"/>
+  </ItemGroup>
+</Project>

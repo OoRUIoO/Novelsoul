@@ -1,0 +1,70 @@
+namespace Novelsoul;
+
+internal static partial class Strings
+{
+    private static Entry[] GraphEntries() => new[]
+    {
+        E("K.ViewWiki", "资料", "資料", "Cards"),
+        E("K.ViewGraph", "关系图", "関係図", "Graph"),
+        E("K.ViewRelations", "查看此资料的关系", "この資料の関係を見る", "View this card's relations"),
+        E("K.ViewRelationsTip", "在关系图中定位并查看这份资料", "関係図でこの資料を表示します", "Locate this card in the relationship graph"),
+
+        E("K.GraphHeading", "「{0}」资料关系图", "「{0}」の資料関係図", "Card graph of “{0}”"),
+        E("K.GraphDraft", "草稿未保存", "下書きは未保存", "Draft not saved"),
+        E("K.GraphSearchAutomation", "搜索资料名", "資料名を検索", "Search card names"),
+        E("K.GraphSearchPlaceholder", "搜索资料名", "資料名を検索", "Search card names"),
+        E("K.GraphTypeFilter", "类型筛选", "種類で絞り込む", "Filter by type"),
+        E("K.GraphTypeAll", "全部类型", "すべての種類", "All types"),
+        E("K.GraphScopeAll", "全部关系", "すべての関係", "All relations"),
+        E("K.GraphScopeDirect", "仅当前资料", "この資料のみ", "Current card only"),
+        E("K.GraphZoomOut", "缩小", "縮小", "Zoom out"),
+        E("K.GraphZoomIn", "放大", "拡大", "Zoom in"),
+        E("K.GraphFit", "适应视图", "全体を表示", "Fit"),
+        E("K.GraphRelayout", "重新布局", "再配置", "Re-layout"),
+        E("K.GraphZoomValue", "缩放比例", "ズーム倍率", "Zoom level"),
+        E("K.GraphLegend", "类型", "種類", "Types"),
+        E("K.GraphCountSummary", "显示 {0}/{2} 份资料 · {1}/{3} 条关系", "資料 {0}/{2} 件・関係 {1}/{3} 件を表示", "Showing {0}/{2} cards · {1}/{3} relations"),
+        E("K.GraphSearchCount", " · 匹配 {0}", "・{0} 件一致", " · {0} matches"),
+        E("K.GraphMissing", "缺失目标 {0} 条", "参照先不明 {0} 件", "{0} missing targets"),
+        E("K.GraphCenter", "中心：{0}", "中心：{0}", "Centre: {0}"),
+        E("K.GraphCenterNone", "全部资料", "すべての資料", "All cards"),
+        E("K.GraphCenterHidden", "中心资料被当前类型筛选隐藏，清除筛选后继续查看直接关系。", "中心の資料は種類の絞り込みで非表示です。絞り込みを解除してください。", "The centre card is hidden by the type filter. Clear the filter to see direct relations."),
+        E("K.GraphDirectNeedNode", "请先选中一份资料，再查看直接关系。", "先に資料を選んでから直接関係を表示してください。", "Select a card first, then show its direct relations."),
+        E("K.GraphCardMissing", "要打开的资料已经不存在。", "開こうとした資料は存在しません。", "The card to open no longer exists."),
+
+        E("K.GraphDetailsHeading", "所选资料", "選択中の資料", "Selected card"),
+        E("K.GraphEdgeHeading", "所选关系", "選択中の関係", "Selected relation"),
+        E("K.GraphNoSelection", "在画布或列表中选择一份资料，查看它的关系。", "キャンバスまたは一覧で資料を選ぶと関係を表示します。", "Pick a card on the canvas or in the list to see its relations."),
+        E("K.GraphNodeList", "资料列表", "資料一覧", "Card list"),
+        E("K.GraphListAutomation", "关系图资料列表", "関係図の資料一覧", "Graph card list"),
+        E("K.GraphListEmpty", "当前筛选下没有资料", "現在の絞り込みに資料がありません", "No cards match the current filter"),
+        E("K.GraphUnknownType", "未知类型", "不明な種類", "Unknown type"),
+        E("K.GraphOpen", "打开资料", "資料を開く", "Open card"),
+        E("K.GraphOpenTip", "在 Wiki 阅读页打开「{0}」", "Wiki 閲覧ページで「{0}」を開く", "Open “{0}” in the Wiki reading page"),
+        E("K.GraphCounts", "引用 {0} 条 · 被引用 {1} 条", "参照 {0} 件・被参照 {1} 件", "{0} outgoing · {1} incoming"),
+        E("K.GraphPinned", "位置已固定，重新布局时不会移动。", "位置を固定中です。再配置しても移動しません。", "Position pinned; re-layout will not move it."),
+        E("K.GraphPinHint", "拖动这个节点会固定它的位置。", "このノードをドラッグすると位置を固定します。", "Dragging this node pins its position."),
+        E("K.GraphUnpin", "解除固定", "固定を解除", "Unpin position"),
+        E("K.GraphOutgoing", "引用", "参照", "Refers to"),
+        E("K.GraphIncoming", "被引用", "被参照", "Referenced by"),
+        E("K.GraphNoRelations", "没有相关关系", "関係はありません", "No relations"),
+        E("K.GraphMissingSection", "缺失目标", "参照先不明", "Missing targets"),
+        E("K.GraphMissingTarget", "目标资料缺失", "参照先の資料がありません", "Target card missing"),
+        E("K.GraphPairHeading", "这两份资料之间的全部关系", "この二つの資料のすべての関係", "All relations between these two cards"),
+        E("K.GraphPairCount", "这两份资料之间共有 {0} 条引用字段关系。", "この二つの資料の間には {0} 件の参照関係があります。", "These two cards share {0} reference-field relations."),
+        E("K.GraphOpenSource", "打开来源", "参照元を開く", "Open source"),
+        E("K.GraphOpenTarget", "打开目标", "参照先を開く", "Open target"),
+
+        E("K.GraphEmpty", "这本书还没有资料卡。回到资料页新建卡片后即可查看关系。", "この本にはまだ資料カードがありません。資料ページで作成してください。", "This book has no cards yet. Create cards on the Cards page first."),
+        E("K.GraphNoMatches", "没有符合条件的资料。", "条件に合う資料がありません。", "No cards match the current filter."),
+        E("K.GraphHiddenMatches", "{0} 个匹配结果被当前筛选隐藏。", "一致した {0} 件は現在の絞り込みで非表示です。", "{0} matches are hidden by the current filter."),
+        E("K.GraphClearFilters", "清除筛选", "絞り込みを解除", "Clear filters"),
+        E("K.GraphSurfaceAutomation", "关系图画布", "関係図キャンバス", "Relationship graph canvas"),
+
+        E("K.GraphStatusAll", "关系图：显示全部引用关系", "関係図：すべての参照関係を表示", "Graph: showing all reference relations"),
+        E("K.GraphStatusDirect", "关系图：仅显示当前资料及其直接关系", "関係図：この資料と直接の関係のみ表示", "Graph: showing the current card and its direct relations"),
+        E("K.GraphStatusFit", "关系图：已适应视图", "関係図：全体を表示しました", "Graph: fitted to view"),
+        E("K.GraphStatusLayout", "关系图：已重新布局", "関係図：再配置しました", "Graph: re-laid out"),
+        E("K.GraphMissingStatus", "关系图读到了 {0} 条缺失目标的引用，已跳过绘制。", "参照先不明の参照が {0} 件あり、描画から除外しました。", "The graph found {0} references with missing targets and skipped them.")
+    };
+}

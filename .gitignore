@@ -1,0 +1,25 @@
+# Local archives, review artifacts, workspace books, and published binaries
+_历史版本存档/
+review/
+Novelsoul-Workspace/
+App/
+
+# Windows shortcuts
+*.lnk
+
+# .NET build outputs & local offline build home
+**/bin/
+**/obj/
+**/.buildhome/
+**/test-data/
+**/probe-data/
+
+# IDE & OS files
+.vs/
+.idea/
+*.user
+*.suo
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
