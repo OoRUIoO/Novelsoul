@@ -31,6 +31,24 @@ public partial class App : Application
                     if (root == null) { Shutdown(); return; }
                 }
             }
+            if (root is null)
+            {
+                string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+                if (File.Exists(Path.Combine(exeDir, "portable.mode")))
+                {
+                    string portableBooks = Path.Combine(exeDir, "Books");
+                    try
+                    {
+                        Directory.CreateDirectory(portableBooks);
+                        new BookStore(portableBooks).CheckWritable();
+                        root = portableBooks;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Unzipped into a write-protected folder: fall back safely to %LOCALAPPDATA%\Novelsoul\Books.
+                    }
+                }
+            }
             MainWindow = root is null ? new WriterWindow() : new WriterWindow(new BookStore(root));
             MainWindow.Show();
         }

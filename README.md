@@ -1,13 +1,39 @@
+<div align="center">
+
 # 书魂 · Novelsoul
 
-> **本地优先（Local-First）的 Windows 长篇小说创作与世界观设定工作室**  
-> 基于 `.NET 10` + `WPF` 原生构建 · **零第三方 NuGet 依赖** · 支持离线纯写作与本地 Ollama AI 创作辅助 · 内置简体中文 / 日语 / 英语三语界面
+**简体中文** | [日本語](README.ja.md) | [English](README.en.md)
+
+[![Latest Release](https://img.shields.io/github/v/release/OoRUIoO/Novelsoul?label=Download&color=2ea043)](https://github.com/OoRUIoO/Novelsoul/releases/latest)
+[![Release Build](https://img.shields.io/github/actions/workflow/status/OoRUIoO/Novelsoul/release.yml?label=Release%20CI)](https://github.com/OoRUIoO/Novelsoul/actions/workflows/release.yml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(x64)-0078D6)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**本地优先（Local-First）的 Windows 长篇小说创作与世界观设定工作室**  
+`.NET 10` + `WPF` 原生构建 · **零第三方 NuGet 依赖** · 支持离线纯写作与本地 Ollama AI 辅助 · 内置简中 / 日语 / 英语三语界面
+
+</div>
+
+---
+
+## 📥 下载与运行（普通创作者推荐 · 免安装开箱即用）
+
+> **无需安装 `.NET` 或任何编程环境！** 请勿点击网页右上角绿色的 `Code` 源码包，直接点击下方绿色便携版链接即可：
+
+### 👉 [**一键直链下载：免安装绿色版 `Novelsoul-win-x64-portable.zip`（Windows 10/11 64位）**](https://github.com/OoRUIoO/Novelsoul/releases/latest/download/Novelsoul-win-x64-portable.zip)
+
+1. **下载**：点击上方直链下载 `Novelsoul-win-x64-portable.zip`（也可前往 [GitHub Releases 版本页](https://github.com/OoRUIoO/Novelsoul/releases/latest) 查看历史版本与 SHA256 校验值）。
+2. **解压**：右键解压到桌面或任意普通文件夹（避免解压到需要管理员权限的 `C:\Program Files`）。
+3. **运行**：直接双击文件夹里的 **`Novelsoul.exe`** 即可开始写作！
+   - 绿色便携包已内置中日双语《三国演义》全功能示范书，您的所有小说与设定自动保存在同级 `Books` 文件夹中，整包拷入 U 盘即可随身带走。
+   - **首次运行提示**：因为开源免费软件未购买商业数字签名，Windows 首次打开时可能弹出蓝色 SmartScreen 提示，点击 **「更多信息」→「仍要运行」** 即可。
+   - **轻量版可选**：如果您的电脑已安装 `.NET 10 Desktop Runtime`，也可以下载体积更小的 [`Novelsoul-win-x64-light.zip`](https://github.com/OoRUIoO/Novelsoul/releases/latest/download/Novelsoul-win-x64-light.zip)。
 
 ---
 
 ## 核心设计理念
 
-1. **纯本地隐私与防丢稿保障**：所有章节正文、人物档案、设定集、地图与 AI 会话记录均以可读 JSON 保存在本机，采用原子落盘与 `.bak` 自动备份机制，无需注册账号，不上传云端。
+1. **纯本地隐私与防丢稿保障**：所有章节正文、人物档案、设定集、地图与 AI 会话均以可读 JSON 保存在本机，采用原子落盘与 `.bak` 自动备份机制，无需注册账号，不上传云端。
 2. **严格的 AI 辅助边界**：本地 AI 仅负责梳理资料、讨论剧情、生成生图提示词与漫剧分镜脚本，**绝不直接修改作者的章节正文**。所有 AI 提取建议均进入审阅箱，支持逐条「采纳 / 编辑后采纳 / 忽略」及多步撤销回滚。
 3. **零外部依赖、轻巧原生**：不引入任何第三方 NuGet 包或重型 WebView 框架，原生 WPF 桌面体验，内置 `zh-CN` / `ja-JP` / `en-US` 实时三语切换。
 
@@ -22,8 +48,7 @@
 ### 🗂️ 2. 设定集（Codex）与花笺灵感卡片
 - **多层文件夹与卡片管理**：独立可展开设定集大页面（`CodexWindow`），支持多层嵌套文件夹、卡片网格/列表视图、回收站防误删，以及按书严格隔离。
 - **纯灵感花笺便签**：6 款花笺纸色、无 Markdown 干扰、`Ctrl+Shift+M` 随时快记灵感、支持将重要卡片弹出为桌面置顶贴片（`MemoTileWindow`）。
-- **7 类原生结构化模板库**：按需一键复制使用，无需外部插件：
-  - 文字花笺卡、思维导图、关系图、组织架构图、时间线、等级/装备属性表、家族族谱（支持卡片关联跳转）。
+- **7 类原生结构化模板库**：按需一键复制使用，无需外部插件：文字花笺卡、思维导图、关系图、组织架构图、时间线、等级/装备属性表、家族族谱（支持卡片关联跳转）。
 
 ### 🕸️ 3. 人物档案与阵营关系图谱
 - **角色单源同步**：角色数据与设定集「📁 人物」文件夹保持单一数据源同步，支持阵营色标、标签筛选、别名及外貌/服饰/兵器等扩展属性。
@@ -42,7 +67,7 @@
 每本书均完整预置 9 回经典章回、22 位核心人物与 36 条带原文出处的有向关系、3 层嵌套设定集文件夹与全部 7 类结构化模板，以及「汉末十三州 → 荆襄九郡 → 赤壁水陆连环大营」三级像素地图。
 
 ### 🤖 6. 本地 Ollama AI 创作助手（可选，完全离线可用）
-所有 AI 功能均通过本机 [Ollama](https://ollama.com/) 服务运行，严格按单书隔离上下文：
+所有 AI 功能均通过本机 [Ollama](https://ollama.com/) 服务运行，严格按单书隔离上下文（不装 Ollama 亦可 100% 使用全部写作、设定集、关系图与地图功能）：
 - **三档硬件自适应预设**：
   | 硬件档位 | 适用配置 | 推荐模型 | 备用轻量模型 | 上下文预算 |
   |---|---|---|---|---|
@@ -56,30 +81,8 @@
 
 ---
 
-## 快速开始
+## ⚙️ 本地 AI（Ollama）三步配置
 
-### 环境要求
-- **操作系统**：Windows 10 / 11（x64）
-- **运行时 / SDK**：[.NET 10 SDK](https://dotnet.microsoft.com/)（含 Windows Desktop Workload）
-- **本地 AI（可选）**：[Ollama](https://ollama.com/)（不安装 Ollama 亦可完整使用全部写作、设定集、关系图与地图功能）
-
-### 编译与运行
-
-**方式一：一键编译、核心自检并发布到 `App\Novelsoul.exe`**
-
-```cmd
-build-and-publish.cmd
-```
-
-执行完成后，双击 `App\Novelsoul.exe` 即可启动（默认使用 `%LOCALAPPDATA%\Novelsoul\Books`），或运行 `Start-Novelsoul-Recovery.cmd` 以项目内 `Novelsoul-Workspace\Books` 目录启动（预置中日双语三国演义示范书）。
-
-**方式二：命令行直接运行**
-
-```powershell
-dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
-```
-
-### 配置本地 AI（Ollama）
 1. 下载并安装 [Ollama](https://ollama.com/)；
 2. 在终端拉取适合你显存档位的模型（以 8GB 显存标准档为例）：
    ```powershell
@@ -89,9 +92,29 @@ dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
 
 ---
 
-## 仓库结构与自动化测试
+## 🛠️ 面向开发者：从源码编译与自动化测试
+
+### 环境要求
+- Windows 10 / 11（x64）
+- [.NET 10 SDK](https://dotnet.microsoft.com/)（含 Windows Desktop Workload）
+
+### 编译与本地打包
+
+```cmd
+# 方式一：一键编译、核心自检并发布到 App\Novelsoul.exe
+build-and-publish.cmd
+
+# 方式二：打包免安装单文件绿色便携压缩包到 dist\Novelsoul-win-x64-portable.zip
+pack-portable.cmd
+
+# 方式三：直接命令行运行
+dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
+```
+
+### 仓库结构与自动化测试
 
 ```text
+├── .github/workflows/release.yml # 打 v* 标签自动测试并发布 GitHub Release 绿色包
 ├── src/
 │   ├── Novelsoul/                # WPF 主程序（零第三方 NuGet 依赖）
 │   ├── NovelsoulChecks/          # 纯逻辑核心单元测试（450 项断言）
@@ -99,10 +122,8 @@ dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
 ├── docs/                         # 产品路线图（ROADMAP-v2.md）与各阶段 DSH 任务单
 ├── NovelsoulSamples/             # 原创示例备份包（《灰潮纪行》《雨夜档案室》）
 ├── build-and-publish.cmd         # 一键构建、自检与发布脚本
-└── Start-Novelsoul-Recovery.cmd  # 便携工作区启动脚本
+└── pack-portable.cmd             # 一键打包免安装单文件绿色便携 ZIP
 ```
-
-### 运行全量自动化测试
 
 ```powershell
 dotnet build src/NovelsoulChecks/NovelsoulChecks.csproj -c Release
@@ -118,8 +139,9 @@ src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 
 ## 数据存储与便携模式
 
-- **默认书架目录**：`%LOCALAPPDATA%\Novelsoul\Books`
-- **便携/自定义数据目录**：支持通过启动参数指定任意书架路径：
+- **绿色便携包**：目录中存在 `portable.mode` 时，直接双击 `Novelsoul.exe` 即可把所有书籍与设定保存在同级 `Books` 目录中。
+- **默认系统目录**：无 `portable.mode` 且不带参数时，默认保存至 `%LOCALAPPDATA%\Novelsoul\Books`。
+- **自定义数据目录**：支持通过启动参数指定任意书架路径：
   ```cmd
   Novelsoul.exe --data "D:\MyNovels\Books"
   ```

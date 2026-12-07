@@ -1,0 +1,42 @@
+========================================================================
+  书魂 · Novelsoul — 绿色便携版快速上手 / クイックスタート / Quick Start
+========================================================================
+
+[简体中文]
+1. 启动方式：直接双击本目录下的 Novelsoul.exe 即可开始写作（无需安装 .NET）。
+2. 数据存放：因为目录中存在 portable.mode，您的所有小说与设定会自动保存在同级
+   Books 文件夹中（已预置中日双语《三国演义》全功能示范书）。整个文件夹拷入 U 盘
+   即可随身携带；如需改存到 Windows 默认用户目录，删除 portable.mode 即可。
+3. 首次运行安全提示：开源软件未购买商业签名证书，Windows 首次打开可能弹出蓝色
+   SmartScreen 提示，点击「更多信息」->「仍要运行」即可。
+4. 本地 AI（可选）：无需 AI 也可完整写作。如需 AI 辅助，安装 Ollama (https://ollama.com/)
+   后执行 `ollama pull qwen3:8b`，再在书魂右侧「AI 设置」测试连接即可。
+
+------------------------------------------------------------------------
+
+[日本語]
+1. 起動方法：このフォルダ内の Novelsoul.exe をダブルクリックするだけで起動します
+   （.NET の事前インストールは不要です）。
+2. データ保存：portable.mode があるため、作品や設定資料は同じフォルダ内の Books に
+   保存されます（中日バイリンガル『三国志演義』サンプルを同梱済み）。フォルダごと
+   USB メモリに入れて持ち運べます。
+3. 初回起動時の警告：Windows SmartScreen の青い画面が表示された場合は、
+   「詳細情報」→「実行」をクリックしてください。
+4. ローカル AI（任意）：AI なしでも全執筆機能が使えます。AI 機能を使う場合は
+   Ollama (https://ollama.com/) を導入後、`ollama pull qwen3:8b` を実行してください。
+
+------------------------------------------------------------------------
+
+[English]
+1. Launch: Double-click Novelsoul.exe in this folder to start writing immediately
+   (no .NET installation required for the portable edition).
+2. Portable Storage: Because portable.mode is present, all books and worldbuilding
+   data are stored in the local Books folder (pre-loaded with bilingual Chinese &
+   Japanese Romance of the Three Kingdoms showcase books).
+3. First-Run Tip: Since this open-source app is unsigned, Windows SmartScreen may
+   show a prompt on first launch. Click "More info" -> "Run anyway".
+4. Local AI (Optional): Works 100% offline without AI. For local AI features,
+   install Ollama (https://ollama.com/), run `ollama pull qwen3:8b`, and test the
+   connection in Novelsoul's AI Settings.
+
+Project Home: https://github.com/OoRUIoO/Novelsoul
