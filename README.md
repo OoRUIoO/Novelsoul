@@ -133,7 +133,7 @@ src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 - [novelWriter](https://github.com/saga-soft/novelWriter) — 章节组织与交叉引用工作流参考
 - [Tiled](https://github.com/mapeditor/tiled) — 地形层、对象层与自定义属性设计参考
 - [Nodify](https://github.com/miroiu/nodify) — 节点图交互体验参考
-- [floral-notepaper](https://github.com/floral-notepaper) — 纯灵感导向花笺便签美学参考
+- [Achilng/floral-notepaper](https://github.com/Achilng/floral-notepaper) — 桌面置顶贴片与随手记交互灵感参考
 - [Ollama](https://github.com/ollama/ollama) — 本地大语言模型流式接口与结构化输出协议
 
 ---
