@@ -151,7 +151,12 @@ public sealed class CharacterGraphWindow : Window
             PersistLayoutNow();
         };
 
-        surface = new GraphSurface { ClipToBounds = true };
+        surface = new GraphSurface
+        {
+            StretchToViewport = true,
+            ClipToBounds = false,
+            Background = Brushes.Transparent
+        };
         AutomationProperties.SetName(surface, T("G.PeopleTitle"));
         surface.SetVisible(Array.Empty<Guid>());
 
@@ -329,7 +334,15 @@ public sealed class CharacterGraphWindow : Window
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var surfaceHost = new Grid { ClipToBounds = true, Background = CharacterUi.Paper };
+        var surfaceHost = new Grid { ClipToBounds = true, Background = GraphSurface.PaperBrush };
+        surfaceHost.SizeChanged += (_, _) => surface.OnHostSizeChanged();
+        surfaceHost.MouseWheel += (_, e) =>
+        {
+            if (e.Handled) return;
+            double factor = e.Delta > 0 ? 1.12 : 1 / 1.12;
+            surface.ZoomAt(factor, e.GetPosition(surfaceHost));
+            e.Handled = true;
+        };
         surfaceHost.Children.Add(surface);
 
         emptyHost = new TextBlock

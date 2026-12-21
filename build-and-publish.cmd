@@ -30,7 +30,15 @@ echo [3.5/4] Ensuring Three Kingdoms ZH/JA showcase books exist in Novelsoul-Wor
 if errorlevel 1 exit /b %errorlevel%
 
 echo [4/4] Publishing to App\...
-dotnet publish "%ROOT%\src\Novelsoul\Novelsoul.csproj" -c Release --no-restore -o "%ROOT%\App"
+if exist "%ROOT%\App" rmdir /s /q "%ROOT%\App"
+dotnet publish "%ROOT%\src\Novelsoul\Novelsoul.csproj" -c Release --no-restore -p:DebugType=none -p:DebugSymbols=false -o "%ROOT%\App"
 if errorlevel 1 exit /b %errorlevel%
+
+if exist "%ROOT%\Skills" (
+    if exist "%ROOT%\App\Skills" rmdir /s /q "%ROOT%\App\Skills"
+    xcopy "%ROOT%\Skills" "%ROOT%\App\Skills\" /E /I /Y >nul
+    if errorlevel 1 exit /b %errorlevel%
+)
+if exist "%ROOT%\LICENSE" copy /y "%ROOT%\LICENSE" "%ROOT%\App\LICENSE" >nul
 
 echo Done! Latest app is ready at: %ROOT%\App\Novelsoul.exe

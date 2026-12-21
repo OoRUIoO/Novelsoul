@@ -64,7 +64,10 @@ public sealed class AiPanel : Grid
     private readonly Button extractChapterButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
     private readonly Button reviewInboxButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
     private readonly Button imagePromptButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
-    private readonly Button comicScriptButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 0, 2) };
+    private readonly Button comicScriptButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
+    private readonly Button mapPlanButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
+    private readonly Button askBookButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
+    private readonly Button consistencyButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 0, 2) };
 
     private readonly CheckBox ctxChapterCheck = new() { FontSize = 11, IsChecked = true, Margin = new Thickness(0, 0, 6, 2), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly CheckBox ctxCharactersCheck = new() { FontSize = 11, IsChecked = false, Margin = new Thickness(0, 0, 6, 2), VerticalContentAlignment = VerticalAlignment.Center };
@@ -144,12 +147,18 @@ public sealed class AiPanel : Grid
         reviewInboxButton.Click += (_, _) => OpenReviewInboxRequested?.Invoke();
         imagePromptButton.Click += (_, _) => OpenImagePromptRequested?.Invoke();
         comicScriptButton.Click += (_, _) => OpenComicScriptRequested?.Invoke();
+        mapPlanButton.Click += (_, _) => OpenMapPlanRequested?.Invoke();
+        askBookButton.Click += (_, _) => OpenAskBookRequested?.Invoke();
+        consistencyButton.Click += (_, _) => OpenConsistencyRequested?.Invoke();
         headerActions.Children.Add(probeButton);
         headerActions.Children.Add(settingsButton);
         headerActions.Children.Add(extractChapterButton);
         headerActions.Children.Add(reviewInboxButton);
         headerActions.Children.Add(imagePromptButton);
         headerActions.Children.Add(comicScriptButton);
+        headerActions.Children.Add(mapPlanButton);
+        headerActions.Children.Add(askBookButton);
+        headerActions.Children.Add(consistencyButton);
         headerStack.Children.Add(headerActions);
         Grid.SetRow(headerStack, 0);
         Children.Add(headerStack);
@@ -239,6 +248,9 @@ public sealed class AiPanel : Grid
     public Button ReviewInboxButton => reviewInboxButton;
     public Button ImagePromptButton => imagePromptButton;
     public Button ComicScriptButton => comicScriptButton;
+    public Button MapPlanButton => mapPlanButton;
+    public Button AskBookButton => askBookButton;
+    public Button ConsistencyButton => consistencyButton;
     public Button PresetPlotButton => presetPlotButton;
     public Button PresetPersonaButton => presetPersonaButton;
     public Button PresetForeshadowButton => presetForeshadowButton;
@@ -279,6 +291,18 @@ public sealed class AiPanel : Grid
 
     /// <summary>Opens the per-book AI comic storyboard script workbench window.</summary>
     public Action? OpenComicScriptRequested { get; set; }
+
+    /// <summary>Opens the per-book AI map planner window.</summary>
+    public Action? OpenMapPlanRequested { get; set; }
+
+    /// <summary>Opens the per-book Ask-Book (RAG) window.</summary>
+    public Action? OpenAskBookRequested { get; set; }
+
+    /// <summary>Opens the per-book consistency checker window.</summary>
+    public Action? OpenConsistencyRequested { get; set; }
+
+    /// <summary>Opens the per-book training dataset export &amp; custom model guide window.</summary>
+    public Action? OpenDatasetExportRequested { get; set; }
 
     /// <summary>Optional test hook to configure or inspect <see cref="AiSettingsDialog"/> during ShowDialog.</summary>
     public Action<AiSettingsDialog>? ConfigureSettingsDialog { get; set; }
@@ -338,6 +362,9 @@ public sealed class AiPanel : Grid
         reviewInboxButton.IsEnabled = currentBook != null;
         imagePromptButton.IsEnabled = currentBook != null;
         comicScriptButton.IsEnabled = currentBook != null;
+        mapPlanButton.IsEnabled = currentBook != null;
+        askBookButton.IsEnabled = currentBook != null;
+        consistencyButton.IsEnabled = currentBook != null;
     }
 
     public void ApplyDiscussionPreset(AiDiscussionPreset preset)
@@ -411,7 +438,7 @@ public sealed class AiPanel : Grid
 
     public void OpenSettingsDialog()
     {
-        var dialog = new AiSettingsDialog(settings, client, settingsPath ?? "")
+        var dialog = new AiSettingsDialog(settings, client, settingsPath ?? "", OpenDatasetExportRequested)
         {
             Owner = Window.GetWindow(this)
         };
@@ -892,6 +919,9 @@ public sealed class AiPanel : Grid
         imagePromptButton.ToolTip = T("Ai.Btn.ImagePromptTip");
         comicScriptButton.Content = T("Ai.Btn.ComicScript");
         comicScriptButton.ToolTip = T("Ai.Btn.ComicScriptTip");
+        mapPlanButton.Content = T("Ai22.Panel.MapPlan");
+        askBookButton.Content = T("Ai22.Panel.AskBook");
+        consistencyButton.Content = T("Ai22.Panel.Consistency");
         presetPlotButton.Content = T("Ai.Preset.Plot");
         presetPersonaButton.Content = T("Ai.Preset.Persona");
         presetForeshadowButton.Content = T("Ai.Preset.Foreshadow");
@@ -908,6 +938,9 @@ public sealed class AiPanel : Grid
         AutomationProperties.SetName(extractChapterButton, T("Ai.Btn.ExtractChapter"));
         AutomationProperties.SetName(imagePromptButton, T("Ai.Btn.ImagePrompt"));
         AutomationProperties.SetName(comicScriptButton, T("Ai.Btn.ComicScript"));
+        AutomationProperties.SetName(mapPlanButton, T("Ai22.Panel.MapPlan"));
+        AutomationProperties.SetName(askBookButton, T("Ai22.Panel.AskBook"));
+        AutomationProperties.SetName(consistencyButton, T("Ai22.Panel.Consistency"));
         AutomationProperties.SetName(presetPlotButton, T("Ai.Preset.Plot"));
         AutomationProperties.SetName(presetPersonaButton, T("Ai.Preset.Persona"));
         AutomationProperties.SetName(presetForeshadowButton, T("Ai.Preset.Foreshadow"));

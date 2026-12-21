@@ -347,7 +347,7 @@ internal static partial class Program
                         {
                             Ch1Started?.TrySetResult(true);
                             if (ReleaseCh1 != null) await ReleaseCh1.Task.WaitAsync(cancellationToken);
-                            return OkStructured("""{"new_characters":[],"character_updates":[],"new_relations":[],"codex_entries":[{"title":"沉钟礁","folder_key":"places","content":"海角深处的暗礁","excerpt":"沉钟礁"}]}""");
+                            return OkStructured("""{"new_characters":[],"character_updates":[],"new_relations":[],"codex_entries":[{"title":"沉钟礁","folder_key":"places","content":"海角深处的暗礁","excerpt":"林岚提灯走出塔门"}]}""");
                         }
                         if (n == 2)
                         {

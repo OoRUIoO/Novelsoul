@@ -118,7 +118,7 @@ public sealed class BookStore
     }
     public string PathFor(Book book) => Path.Combine(Root, book.Id.ToString("N") + ".json");
 
-    internal void CheckWritable()
+    public void CheckWritable()
     {
         var probe = new Book();
         string target = PathFor(probe);
@@ -134,6 +134,25 @@ public sealed class BookStore
         {
             File.Delete(target);
             File.Delete(target + ".bak");
+        }
+    }
+
+    /// <summary>
+    /// Verifies that the shelf directory allows creating, replacing, and deleting book files.
+    /// Returns false with a readable message when the target directory is read-only or blocked.
+    /// </summary>
+    public bool TryCheckWritable(out string? error)
+    {
+        error = null;
+        try
+        {
+            CheckWritable();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            error = ex.Message;
+            return false;
         }
     }
 

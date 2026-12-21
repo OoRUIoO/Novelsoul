@@ -49,7 +49,15 @@ public partial class App : Application
                     }
                 }
             }
-            MainWindow = root is null ? new WriterWindow() : new WriterWindow(new BookStore(root));
+            var store = root is null ? new BookStore() : new BookStore(root);
+            if (!store.TryCheckWritable(out string? writeErr))
+            {
+                MessageBox.Show(T("App.ShelfNotWritable", store.Root, writeErr ?? ""), T("W.Brand"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown();
+                return;
+            }
+            MainWindow = new WriterWindow(store);
             MainWindow.Show();
         }
         catch (Exception ex) { MessageBox.Show(T("App.StartupFailed", ex.Message), T("W.Brand")); Shutdown(); }

@@ -24,7 +24,8 @@ public static class AiContextBuilder
         Book? book,
         Entry? currentChapter,
         AiContextOptions options,
-        AiHardwareTier tier)
+        AiHardwareTier tier,
+        string? activeQuery = null)
     {
         AiTierPreset preset = AiSettingsRules.GetPreset(tier);
         int maxBudget = Math.Max(512, preset.ContextBudgetChars);
@@ -51,6 +52,8 @@ public static class AiContextBuilder
         if (enabledSections == 0)
             return ClampToBudget(sb.ToString(), maxBudget);
 
+        string triggerText = ((verifiedChapter?.Text ?? "") + "\n" + (activeQuery ?? "")).Trim();
+
         int remaining = Math.Max(0, maxBudget - sb.Length - 16);
         int chapterShare = options.IncludeCurrentChapter && verifiedChapter != null
             ? (enabledSections == 1 ? remaining : (int)(remaining * 0.50))
@@ -70,13 +73,13 @@ public static class AiContextBuilder
 
         if (charShare > 40)
         {
-            string section = BuildCharactersSection(book, charShare);
+            string section = BuildCharactersSection(book, charShare, triggerText);
             if (section.Length > 0) sb.Append("\n\n").Append(section);
         }
 
         if (codexShare > 40)
         {
-            string section = BuildCodexSection(book, codexShare);
+            string section = BuildCodexSection(book, codexShare, triggerText);
             if (section.Length > 0) sb.Append("\n\n").Append(section);
         }
 
@@ -93,7 +96,7 @@ public static class AiContextBuilder
     {
         var messages = new List<AiChatMessage>
         {
-            new("system", BuildSystemPrompt(book, currentChapter, options, tier))
+            new("system", BuildSystemPrompt(book, currentChapter, options, tier, newUserMessage))
         };
 
         int maxHistoryTurns = tier switch
@@ -151,14 +154,18 @@ public static class AiContextBuilder
         return ClampToBudget(sb.ToString(), budget);
     }
 
-    private static string BuildCharactersSection(Book book, int budget)
+    private static string BuildCharactersSection(Book book, int budget, string triggerText)
     {
         List<KbCard> chars = CharacterModel.Characters(book);
         if (chars.Count == 0) return "";
 
+        var ordered = chars
+            .OrderByDescending(c => MatchesCharacterTrigger(book.Knowledge, c, triggerText))
+            .ToList();
+
         var sb = new StringBuilder();
         sb.Append("【本书角色】");
-        foreach (KbCard card in chars)
+        foreach (KbCard card in ordered)
         {
             var line = new StringBuilder();
             line.Append("\n- ").Append(card.Title);
@@ -191,14 +198,22 @@ public static class AiContextBuilder
         return ClampToBudget(sb.ToString(), budget);
     }
 
-    private static string BuildCodexSection(Book book, int budget)
+    private static string BuildCodexSection(Book book, int budget, string triggerText)
     {
         List<MemoRow> rows = MemoModel.List(book, "", deletedToo: false);
         if (rows.Count == 0) return "";
 
+        var ordered = rows
+            .OrderByDescending(r => r.Pinned)
+            .ThenByDescending(r => !string.IsNullOrWhiteSpace(r.Title) &&
+                                   r.Title.Trim().Length >= 2 &&
+                                   !string.IsNullOrWhiteSpace(triggerText) &&
+                                   triggerText.Contains(r.Title.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
         var sb = new StringBuilder();
         sb.Append("【本书设定集】");
-        foreach (MemoRow row in rows)
+        foreach (MemoRow row in ordered)
         {
             var line = new StringBuilder();
             line.Append("\n- ");
@@ -220,6 +235,26 @@ public static class AiContextBuilder
         }
 
         return ClampToBudget(sb.ToString(), budget);
+    }
+
+    private static bool MatchesCharacterTrigger(KnowledgeBase? kb, KbCard card, string triggerText)
+    {
+        if (string.IsNullOrWhiteSpace(triggerText)) return false;
+        if (!string.IsNullOrWhiteSpace(card.Title) &&
+            triggerText.Contains(card.Title.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string aliasRaw = CharacterModel.ReadText(card, CharacterModel.RoleField(kb, card, RoleFields.Alias));
+        if (!string.IsNullOrWhiteSpace(aliasRaw))
+        {
+            foreach (string part in aliasRaw.Split(new[] { '、', ',', '，', ';', '；', '/' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string a = part.Trim();
+                if (a.Length >= 2 && triggerText.Contains(a, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private static string ClampToBudget(string text, int maxBudget)

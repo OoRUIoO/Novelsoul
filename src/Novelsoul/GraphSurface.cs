@@ -27,6 +27,7 @@ public sealed class GraphSurface : Canvas
     private const int LabelAllLimit = 24;
 
     private static readonly Brush Paper = Frozen(0xF7, 0xF8, 0xFA);
+    public static Brush PaperBrush => Paper;
     private static readonly Brush EdgeBrush = Frozen(0x98, 0xA2, 0xAC);
     private static readonly Brush LabelBrush = Frozen(0x55, 0x5F, 0x69);
     private static readonly Brush LabelPaper = Frozen(0xF7, 0xF8, 0xFA);
@@ -92,6 +93,7 @@ public sealed class GraphSurface : Canvas
         edges.Where(edge => EdgeShown(edge.Key) && (EdgeFilter == null || EdgeFilter(edge))).ToList();
     public Button? NodeButton(Guid id) => buttons.TryGetValue(id, out Button? button) ? button : null;
     public Func<GraphEdge, bool>? EdgeFilter { get; set; }
+    public bool StretchToViewport { get; set; }
     internal IReadOnlyDictionary<Guid, Point> CurrentPositions => positions;
     internal IReadOnlyDictionary<GraphEdgeKey, double> EdgeOffsets => offsets;
 
@@ -171,8 +173,11 @@ public sealed class GraphSurface : Canvas
             Children.Add(pinBadge);
             pinBadges[node.CardId] = pinBadge;
         }
-        Width = width + 80;
-        Height = height + 80;
+        if (!StretchToViewport)
+        {
+            Width = width + 80;
+            Height = height + 80;
+        }
         ApplyViewport();
         ApplyNodeLook();
         InvalidateVisual();
@@ -254,8 +259,11 @@ public sealed class GraphSurface : Canvas
             width = Math.Max(width, point.X + NodeWidth / 2 + LabelWidth / 2);
             height = Math.Max(height, point.Y + NodeHeight + LabelGap + LabelHeight);
         }
-        Width = width + 80;
-        Height = height + 80;
+        if (!StretchToViewport)
+        {
+            Width = width + 80;
+            Height = height + 80;
+        }
     }
 
     public void SetViewport(double value, Vector origin)
@@ -303,14 +311,15 @@ public sealed class GraphSurface : Canvas
             ViewChanged?.Invoke();
             return;
         }
+        double labelMargin = Math.Max(0, (LabelWidth - NodeWidth) * 0.35);
         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
         foreach (Guid id in visible)
         {
             if (!positions.TryGetValue(id, out Point point)) continue;
-            minX = Math.Min(minX, point.X);
+            minX = Math.Min(minX, point.X - labelMargin);
             minY = Math.Min(minY, point.Y);
-            maxX = Math.Max(maxX, point.X + NodeWidth);
-            maxY = Math.Max(maxY, point.Y + NodeHeight);
+            maxX = Math.Max(maxX, point.X + NodeWidth + labelMargin);
+            maxY = Math.Max(maxY, point.Y + NodeHeight + LabelGap + LabelHeight);
         }
         if (minX > maxX)
         {
@@ -339,6 +348,13 @@ public sealed class GraphSurface : Canvas
         {
             Fit();
         }
+    }
+
+    public void OnHostSizeChanged()
+    {
+        Size view = Viewport();
+        if (view.Width < 60 || view.Height < 60) return;
+        if (fitPending || autoFit) Fit();
     }
 
     public void FocusNode(Guid id)
@@ -866,14 +882,15 @@ public sealed class GraphSurface : Canvas
     {
         Size view = Viewport();
         if (view.Width <= 0 || view.Height <= 0) return;
+        double labelMargin = Math.Max(0, (LabelWidth - NodeWidth) * 0.35);
         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
         foreach (Guid id in visible)
         {
             if (!positions.TryGetValue(id, out Point point)) continue;
-            minX = Math.Min(minX, point.X);
+            minX = Math.Min(minX, point.X - labelMargin);
             minY = Math.Min(minY, point.Y);
-            maxX = Math.Max(maxX, point.X + NodeWidth);
-            maxY = Math.Max(maxY, point.Y + NodeHeight);
+            maxX = Math.Max(maxX, point.X + NodeWidth + labelMargin);
+            maxY = Math.Max(maxY, point.Y + NodeHeight + LabelGap + LabelHeight);
         }
         if (minX > maxX) return;
         const double keep = 70;

@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace Novelsoul;
@@ -911,5 +913,232 @@ public static class CodexTemplateCatalog
             }
         }
         return memo;
+    }
+}
+
+/// <summary>
+/// Pure C# plain-text and RFC-4180 CSV exporter for Codex entries and <see cref="CodexTemplateKind.StatTable"/>
+/// structures (including AI comic storyboard tables). Produces Markdown-free plain text.
+/// </summary>
+public static class CodexExport
+{
+    public static string FormatTableAsPlainText(string? title, CodexStructure? structure)
+    {
+        if (structure == null) return string.Empty;
+        IReadOnlyList<string> cols = structure.Columns ?? (IReadOnlyList<string>)Array.Empty<string>();
+        IReadOnlyList<List<string>> rows = structure.Rows ?? (IReadOnlyList<List<string>>)Array.Empty<List<string>>();
+
+        if (cols.Count == 0 && rows.Count == 0)
+            return string.IsNullOrWhiteSpace(title) ? string.Empty : title.Trim();
+
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            sb.AppendLine(title.Trim());
+            sb.AppendLine(new string('-', Math.Clamp(title.Trim().Length * 2, 12, 48)));
+        }
+
+        if (rows.Count == 0)
+        {
+            sb.AppendLine(string.Join(" | ", cols));
+            return sb.ToString().TrimEnd();
+        }
+
+        for (int r = 0; r < rows.Count; r++)
+        {
+            List<string> row = rows[r] ?? new List<string>();
+            int colTotal = Math.Max(cols.Count, row.Count);
+            if (r > 0) sb.AppendLine();
+            sb.Append('[').Append(r + 1).AppendLine("]");
+            for (int c = 0; c < colTotal; c++)
+            {
+                string colName = c < cols.Count && !string.IsNullOrWhiteSpace(cols[c])
+                    ? cols[c].Trim()
+                    : $"列 {c + 1}";
+                string val = c < row.Count ? (row[c] ?? string.Empty).Trim() : string.Empty;
+                if (val.Contains('\n'))
+                {
+                    sb.Append(colName).AppendLine("：");
+                    foreach (string line in val.Replace("\r\n", "\n").Split('\n'))
+                        sb.Append("  ").AppendLine(line);
+                }
+                else
+                {
+                    sb.Append(colName).Append("：").AppendLine(val);
+                }
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string FormatTableAsCsv(CodexStructure? structure)
+    {
+        if (structure == null) return string.Empty;
+        List<string> cols = structure.Columns ?? new List<string>();
+        List<List<string>> rows = structure.Rows ?? new List<List<string>>();
+        if (cols.Count == 0 && rows.Count == 0) return string.Empty;
+
+        int colCount = cols.Count;
+        foreach (List<string> row in rows)
+            if (row != null && row.Count > colCount) colCount = row.Count;
+
+        var sb = new StringBuilder();
+        if (colCount > 0)
+        {
+            for (int c = 0; c < colCount; c++)
+            {
+                if (c > 0) sb.Append(',');
+                string header = c < cols.Count ? (cols[c] ?? string.Empty) : $"Column {c + 1}";
+                sb.Append(EscapeCsvCell(header));
+            }
+            sb.Append("\r\n");
+        }
+
+        foreach (List<string> row in rows)
+        {
+            for (int c = 0; c < colCount; c++)
+            {
+                if (c > 0) sb.Append(',');
+                string cell = row != null && c < row.Count ? (row[c] ?? string.Empty) : string.Empty;
+                sb.Append(EscapeCsvCell(cell));
+            }
+            sb.Append("\r\n");
+        }
+
+        return sb.ToString();
+    }
+
+    public static string FormatMemoAsPlainText(Memo? memo)
+    {
+        if (memo == null) return string.Empty;
+        string title = (memo.Title ?? string.Empty).Trim();
+        CodexStructure? s = memo.Structure;
+        if (s == null || s.Kind == CodexTemplateKind.Text)
+        {
+            string body = (memo.Text ?? string.Empty).Trim();
+            if (title.Length == 0) return body;
+            if (body.Length == 0) return title;
+            return title + "\r\n\r\n" + body;
+        }
+
+        if (s.Kind == CodexTemplateKind.StatTable)
+            return FormatTableAsPlainText(title, s);
+
+        var sb = new StringBuilder();
+        if (title.Length > 0)
+        {
+            sb.AppendLine(title);
+            sb.AppendLine(new string('-', Math.Clamp(title.Length * 2, 12, 48)));
+        }
+
+        switch (s.Kind)
+        {
+            case CodexTemplateKind.Timeline:
+                foreach (CodexTimelineEvent ev in (s.Events ?? new List<CodexTimelineEvent>()).OrderBy(e => e.Order))
+                {
+                    sb.Append('[').Append((ev.TimeLabel ?? string.Empty).Trim()).Append("] ").AppendLine((ev.Title ?? string.Empty).Trim());
+                    if (!string.IsNullOrWhiteSpace(ev.Description))
+                        sb.Append("  ").AppendLine(ev.Description.Trim());
+                }
+                break;
+
+            case CodexTemplateKind.MindMap:
+            case CodexTemplateKind.OrgChart:
+            case CodexTemplateKind.FamilyTree:
+                List<CodexTreeNode> nodes = s.Nodes ?? new List<CodexTreeNode>();
+                var byParent = new Dictionary<Guid, List<CodexTreeNode>>();
+                var roots = new List<CodexTreeNode>();
+                var idSet = new HashSet<Guid>(nodes.Select(n => n.Id));
+                foreach (CodexTreeNode n in nodes.OrderBy(n => n.Order))
+                {
+                    if (n.ParentId is { } pid && idSet.Contains(pid))
+                    {
+                        if (!byParent.TryGetValue(pid, out List<CodexTreeNode>? list))
+                        {
+                            list = new List<CodexTreeNode>();
+                            byParent[pid] = list;
+                        }
+                        list.Add(n);
+                    }
+                    else
+                    {
+                        roots.Add(n);
+                    }
+                }
+                void AppendTree(CodexTreeNode node, int depth)
+                {
+                    sb.Append(new string(' ', depth * 2));
+                    sb.Append("- ").Append((node.Label ?? string.Empty).Trim());
+                    if (!string.IsNullOrWhiteSpace(node.RoleTitle))
+                        sb.Append("（").Append(node.RoleTitle.Trim()).Append('）');
+                    if (!string.IsNullOrWhiteSpace(node.RelationLabel))
+                        sb.Append(" [").Append(node.RelationLabel.Trim()).Append(']');
+                    if (!string.IsNullOrWhiteSpace(node.Note))
+                        sb.Append("：").Append(node.Note.Trim());
+                    sb.AppendLine();
+                    if (byParent.TryGetValue(node.Id, out List<CodexTreeNode>? children))
+                        foreach (CodexTreeNode child in children) AppendTree(child, depth + 1);
+                }
+                foreach (CodexTreeNode root in roots) AppendTree(root, 0);
+                break;
+
+            case CodexTemplateKind.RelationDiagram:
+                List<CodexDiagramNode> dNodes = s.DiagramNodes ?? new List<CodexDiagramNode>();
+                List<CodexDiagramEdge> dEdges = s.DiagramEdges ?? new List<CodexDiagramEdge>();
+                var nodeNames = dNodes.ToDictionary(n => n.Id, n => n.Label ?? string.Empty);
+                foreach (CodexDiagramNode n in dNodes)
+                {
+                    sb.Append("- ").Append((n.Label ?? string.Empty).Trim());
+                    if (!string.IsNullOrWhiteSpace(n.Group)) sb.Append(" [").Append(n.Group.Trim()).Append(']');
+                    if (!string.IsNullOrWhiteSpace(n.Note)) sb.Append("：").Append(n.Note.Trim());
+                    sb.AppendLine();
+                }
+                if (dEdges.Count > 0)
+                {
+                    sb.AppendLine();
+                    foreach (CodexDiagramEdge e in dEdges)
+                    {
+                        string from = nodeNames.GetValueOrDefault(e.SourceId, "?");
+                        string to = nodeNames.GetValueOrDefault(e.TargetId, "?");
+                        sb.Append(from).Append(" -> ").Append(to);
+                        if (!string.IsNullOrWhiteSpace(e.Label)) sb.Append("：").Append(e.Label.Trim());
+                        if (!string.IsNullOrWhiteSpace(e.Note)) sb.Append("（").Append(e.Note.Trim()).Append('）');
+                        sb.AppendLine();
+                    }
+                }
+                break;
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public static void WriteUtf8BomFile(string path, string content)
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(path, content ?? string.Empty, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+    }
+
+    public static string SanitizeFileName(string? raw, string fallback = "codex-export")
+    {
+        string text = (raw ?? string.Empty).Trim();
+        if (text.Length == 0) return fallback;
+        char[] invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(text.Length);
+        foreach (char ch in text)
+        {
+            sb.Append(Array.IndexOf(invalid, ch) >= 0 ? '_' : ch);
+        }
+        string cleaned = sb.ToString().Trim(' ', '.');
+        return cleaned.Length == 0 ? fallback : cleaned;
+    }
+
+    private static string EscapeCsvCell(string value)
+    {
+        string s = value ?? string.Empty;
+        if (s.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0)
+            return s;
+        return "\"" + s.Replace("\"", "\"\"") + "\"";
     }
 }

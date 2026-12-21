@@ -26,6 +26,8 @@ if errorlevel 1 exit /b %errorlevel%
 echo [3/4] Seeding bilingual Romance of the Three Kingdoms showcase books...
 "%ROOT%\src\NovelsoulChecks\bin\Release\net10.0\NovelsoulChecks.exe" --seed-shelf "%ROOT%\dist\portable\Books"
 if errorlevel 1 exit /b %errorlevel%
+if exist "%ROOT%\Skills" xcopy "%ROOT%\Skills" "%ROOT%\dist\portable\Skills\" /E /I /Y >nul
+if exist "%ROOT%\LICENSE" copy /y "%ROOT%\LICENSE" "%ROOT%\dist\portable\LICENSE" >nul
 echo Portable mode enabled. Delete this file to store books in %%LOCALAPPDATA%%\Novelsoul\Books.> "%ROOT%\dist\portable\portable.mode"
 copy /y "%ROOT%\docs\PORTABLE-QUICKSTART.txt" "%ROOT%\dist\portable\QUICKSTART.txt" >nul
 (

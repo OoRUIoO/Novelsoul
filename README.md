@@ -78,6 +78,8 @@
 - **小说剧情讨论预设**：内置「剧情推演」「人设核对」「伏笔构思」「起名助手」快捷预设，AI 回复可一键归档至任意设定集文件夹。
 - **角色 / 场景生图提示词生成器**：从角色档案、三级地图标记、设定卡或正文片段一键生成中文画面描述 + 英文正向/反向提示词（适配 SD / ComfyUI / Midjourney `--ar`）+ 角色一致性锚点，内置 6 种画风与 6 种画幅预设。
 - **AI 漫剧分镜脚本工作台**：将章节或选中正文拆解为 9 字段专业分镜（镜号、景别、运镜与转场、画面视觉描述、角色与动作表情、台词、旁白与独白、音效与 BGM、建议时长），支持卡片/表格双视图微调、单镜一键转生图提示词、存入设定集及导出 `.txt` / `.csv`。
+- **AI 地图规划、问书（RAG）与设定一致性检查**：程序化地形生成器配合空间规划 JSON 一键生成三级地图；本地「问书（RAG）」结合中文 Bigram BM25 与可选向量检索，流式回答并支持点击证据跳转原文/角色/设定集/地图；支持按章/全书排查设定矛盾并精准定位原文。
+- **标准化 AI Skills 与单书训练数据导出**：内置 6 份 `Skills/<id>/SKILL.md` 规范与零依赖混合加载器（`AiSkillRegistry`），并支持将单书已确认数据导出为 ShareGPT / Alpaca JSONL 与 Ollama `Modelfile` 模板（用于 Unsloth / LLaMA-Factory 外部微调与自定义模型导回）。
 
 ---
 
@@ -117,9 +119,10 @@ dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
 ├── .github/workflows/release.yml # 打 v* 标签自动测试并发布 GitHub Release 绿色包
 ├── src/
 │   ├── Novelsoul/                # WPF 主程序（零第三方 NuGet 依赖）
-│   ├── NovelsoulChecks/          # 纯逻辑核心单元测试（450 项断言）
-│   └── NovelsoulWindowChecks/    # WPF 窗口与三语 UI 自动化测试（408 项断言）
+│   ├── NovelsoulChecks/          # 纯逻辑核心单元测试（491 项断言）
+│   └── NovelsoulWindowChecks/    # WPF 窗口与三语 UI 自动化测试（429 项断言）
 ├── docs/                         # 产品路线图（ROADMAP-v2.md）与各阶段 DSH 任务单
+├── Skills/                       # 6 份标准化 AI Skill 定义（发布时同步至 App\Skills\）
 ├── NovelsoulSamples/             # 原创示例备份包（《灰潮纪行》《雨夜档案室》）
 ├── build-and-publish.cmd         # 一键构建、自检与发布脚本
 └── pack-portable.cmd             # 一键打包免安装单文件绿色便携 ZIP
@@ -133,7 +136,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-当前基线：`NovelsoulChecks` **450 PASS / 0 FAIL**，`NovelsoulWindowChecks` **408 PASS / 0 FAIL**。
+当前基线：`NovelsoulChecks` **491 PASS / 0 FAIL**，`NovelsoulWindowChecks` **429 PASS / 0 FAIL**。
 
 ---
 
@@ -157,6 +160,8 @@ src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 - [Nodify](https://github.com/miroiu/nodify) — 节点图交互体验参考
 - [Achilng/floral-notepaper](https://github.com/Achilng/floral-notepaper) — 桌面置顶贴片与随手记交互灵感参考
 - [Ollama](https://github.com/ollama/ollama) — 本地大语言模型流式接口与结构化输出协议
+- [instructor](https://github.com/567-labs/instructor) / [SillyTavern](https://github.com/SillyTavern/SillyTavern) / [graphiti](https://github.com/getzep/graphiti) — 结构化校验重试、关键词上下文预算与时序事实基线设计思路参考
+- [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) / [Unsloth](https://github.com/unslothai/unsloth) — ShareGPT / Alpaca JSONL 训练数据格式规范参考
 
 ---
 

@@ -536,15 +536,8 @@ public static class AiImagePromptGenerator
         AiArtStyleInfo style = GetStyleInfo(input.StylePreset);
         AiCompositionInfo comp = GetCompositionInfo(input.CompositionPreset);
         string contextText = BuildSubjectContextSummary(input, out string subjectName);
-
-        const string systemPrompt =
-            "你是《书魂》（Novelsoul）本地 AI 视觉提示词专家。你的任务是把当前小说的角色或场景设定转化为高质量 AI 绘画提示词，" +
-            "适配 Stable Diffusion、ComfyUI 与 Midjourney（英文逗号分隔的 Tag 与自然语言混合规范）。" +
-            "严禁改写或替换作者小说正文，严格只输出符合 JSON Schema 的 JSON 对象：" +
-            "1) visual_description_zh：生动具体的中文画面视觉描述（主体外观、服饰兵器、姿态表情、环境光影与氛围）；" +
-            "2) positive_prompt_en：高质量英文正向提示词（包含主体细节、服饰道具、画风、光影、构图与画质词）；" +
-            "3) negative_prompt_en：英文反向提示词（排除低画质、崩坏解剖、多余肢体、水印文字等）；" +
-            "4) character_anchor：固定角色外观一致性锚点词（英文逗号分隔短语，锁定发色、瞳色、脸型气质、标志服饰与随身兵器；纯风景无角色时可填写场景标志视觉锚点）。";
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.ImagePrompt);
+        string systemPrompt = skill.SystemPrompt;
 
         var user = new StringBuilder();
         user.Append("【当前作品】《").Append(input.Book.Title).Append("》\n");
@@ -587,28 +580,103 @@ public static class AiImagePromptGenerator
             return new AiImagePromptResult(false, null, AiErrorKind.InvalidResponse, Localization.T("AiImg.NoTarget"));
 
         AiTierPreset tierPreset = AiSettingsRules.GetPreset(settings.Tier);
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.ImagePrompt);
         var request = new AiChatRequest
         {
             Endpoint = settings.Endpoint,
             AllowLanEndpoint = settings.AllowLanEndpoint,
             Model = settings.Model,
             Messages = BuildPromptMessages(input),
-            Temperature = Math.Clamp(Math.Min(settings.Temperature, 0.45), 0.1, 0.8),
+            Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
             NumCtx = tierPreset.OllamaNumCtx
         };
 
         try
         {
-            AiChatResult raw = await client.GenerateStructuredAsync(request, ImagePromptJsonSchema, ct).ConfigureAwait(false);
+            AiStructuredRetryResult raw = await client.GenerateStructuredWithRetryAsync(
+                request,
+                ImagePromptJsonSchema,
+                ValidateImagePromptOutput,
+                skill.ValidatorRetryHints,
+                maxRetries: 1,
+                ct).ConfigureAwait(false);
             if (!raw.Success)
                 return new AiImagePromptResult(false, null, raw.ErrorKind, raw.ErrorMessage);
 
-            return ParseImagePromptResponse(raw.Content, input.StylePreset, input.CompositionPreset);
+            AiImagePromptResult parsed = ParseImagePromptResponse(raw.Content, input.StylePreset, input.CompositionPreset);
+            if (parsed.Success && !raw.ValidationPassed && !string.IsNullOrWhiteSpace(raw.ErrorMessage))
+                return parsed with { WarningOrError = raw.ErrorMessage };
+            return parsed;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return new AiImagePromptResult(false, null, AiErrorKind.Canceled, Localization.T("AiImg.StatusCanceled"));
         }
+    }
+
+    /// <summary>
+    /// Validates image prompt JSON: 4 required keys present, and English fields contain no CJK or garbled characters
+    /// (reasonable hyphens '-' and digits like 'full-body', 'cel-shaded', '2D' are allowed).
+    /// </summary>
+    public static AiStructuredValidationResult ValidateImagePromptOutput(string? rawContent)
+    {
+        string unwrapped = AiLoreExtractor.UnwrapJsonText(rawContent);
+        if (string.IsNullOrWhiteSpace(unwrapped))
+            return AiStructuredValidationResult.Fail("输出为空，缺少合法 JSON 对象。");
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(unwrapped);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return AiStructuredValidationResult.Fail("根节点必须是 JSON 对象。");
+
+            JsonElement root = doc.RootElement;
+            string[] keys = { "visual_description_zh", "positive_prompt_en", "negative_prompt_en", "character_anchor" };
+            foreach (string k in keys)
+            {
+                if (!root.TryGetProperty(k, out JsonElement el) || el.ValueKind != JsonValueKind.String)
+                    return AiStructuredValidationResult.Fail($"缺少字符串字段 '{k}'。");
+            }
+
+            string zh = ReadString(root, "visual_description_zh");
+            string pos = ReadString(root, "positive_prompt_en");
+            string neg = ReadString(root, "negative_prompt_en");
+            string anchor = ReadString(root, "character_anchor");
+
+            if (string.IsNullOrWhiteSpace(zh) || string.IsNullOrWhiteSpace(pos))
+                return AiStructuredValidationResult.Fail("visual_description_zh 与 positive_prompt_en 均不能为空。");
+
+            if (ContainsDisallowedNonEnglishOrGarbled(pos))
+                return AiStructuredValidationResult.Fail("positive_prompt_en 混入了中文或乱码字符，请改用英文词组（允许连字符 - 与数字如 full-body、2D）。");
+            if (ContainsDisallowedNonEnglishOrGarbled(neg))
+                return AiStructuredValidationResult.Fail("negative_prompt_en 混入了中文或乱码字符，请改用英文词组。");
+            if (ContainsDisallowedNonEnglishOrGarbled(anchor))
+                return AiStructuredValidationResult.Fail("character_anchor 混入了中文或乱码字符，请改用英文词组。");
+
+            return AiStructuredValidationResult.Ok;
+        }
+        catch (JsonException ex)
+        {
+            return AiStructuredValidationResult.Fail($"JSON 解析失败：{ex.Message}");
+        }
+    }
+
+    private static bool ContainsDisallowedNonEnglishOrGarbled(string text)
+    {
+        foreach (char ch in text)
+        {
+            if (ch == '\uFFFD') return true;
+            if (char.IsControl(ch) && ch is not ('\t' or ' ')) return true;
+            if ((ch >= '\u4E00' && ch <= '\u9FFF') ||
+                (ch >= '\u3400' && ch <= '\u4DBF') ||
+                (ch >= '\u3000' && ch <= '\u303F') ||
+                (ch >= '\u3040' && ch <= '\u30FF') ||
+                (ch >= '\uFF00' && ch <= '\uFFEF'))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Fault-tolerant parser for Ollama structured image prompt JSON (strips &lt;think&gt; and code fences).</summary>

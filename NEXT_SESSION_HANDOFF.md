@@ -1,6 +1,6 @@
 # 书魂（Novelsoul）新对话快速交接指南
 
-截至时间：2026-12-07  
+截至时间：2026-12-15  
 面向读者：下一位接手的 Agent（开新任务栏后只需读本文件 + 对应任务单即可立即开工）
 
 ---
@@ -75,8 +75,25 @@
       - **角色与场景生图提示词生成器（`AiImagePromptGenerator` + `AiImagePromptWindow`）**：支持从当前书选取任一角色（自动汇总姓名/别名/外貌/服饰与兵器扩展属性/性格/阵营）、三级地图地点标记（含面包屑层级与关联设定）、设定集地理卡片或当前选中正文场景片段（自动附带片段出场角色锚点），内置 6 款画风预设（国风古典/水墨仙侠/日系二次元/奇幻厚涂/电影写实/像素 RPG）与 6 款构图/比例预设（`2:3`/`3:4`/`1:1`/`16:9`/`9:16`），通过 Ollama JSON Schema 输出中文画面描述 + 英文正向提示词（适配 SD/ComfyUI/Midjourney `--ar`）+ 英文反向提示词 + 角色一致性锚点词；支持一键复制或一键存入当前书设定集按需创建的「📁 视觉与改编」自定义文件夹（保留角色/章节出处，失败原子回滚）；
       - **AI 漫剧分镜脚本工作台（`AiComicScriptGenerator` + `AiComicScriptWindow`）**：支持「当前/指定章节」与「正文选中片段」，超长文本按 `Light`/`Standard`/`Enhanced` 硬件档位自动分段生成并连续衔接镜号（实时进度条 + 随时取消），自动注入出场角色外貌锚点；通过 JSON Schema 输出 9 大分镜字段（镜号/景别/运镜与转场/画面视觉描述/角色与动作表情/台词/旁白与独白/音效与 BGM/建议时长），支持卡片/表格双视图人工微调、单镜一键生成生图提示词、整份脚本以 `CodexTemplateKind.StatTable` 结构化表格或排版文字卡存入「📁 视觉与改编」（保留 `MemoSource` 跳回原文与返回分镜工作台），并支持导出 `.txt` 与 UTF-8 BOM RFC-4180 `.csv`；
       - **入口整合与按书隔离**：右栏 `AiPanel` 新增「生图提示词」与「漫剧分镜」按钮、角色详情窗 `CharacterWindow` 新增「生成立绘提示词」快捷入口、主窗「更多」菜单与正文右键菜单新增对应入口；切书、删书与关窗立即取消后台生成并严格隔离，绝不修改章节正文。
-11. **第十阶段（当前下一步）：AI 地图生成 + 问书（RAG）+ 一致性检查**
-12. **第十一阶段：训练数据导出 / 自定义模型指南 + 免费公开发布前体检**
+11. **第十阶段（已完成 ✅）：AI 地图规划 + 问书（RAG）+ 一致性检查 & 3 项 UI 修复**
+    - 任务单：`docs\DSH-Task-22-AiMapRagConsistency.md`
+    - 核心成果：
+      - **AI 地图规划与程序化地形生成器（`AiMapPlanner` + `ProceduralMapGenerator` + `AiMapPlanWindow`）**：基于 `OllamaClient` JSON Schema 生成空间规划（地形骨架风格/区域/河流/道路/地点标记），程序化生成合法 `NovelMap`（8 类像素地形、多八度噪声高度图、非港口标记陆地吸附、同书设定集 `MemoId` 自动关联），支持无损重随地形（Seed）与通过 `MapEditorWindow` 撤销栈应用或作为子地图下钻；
+      - **本地「问书（RAG）」带原文出处（`BookRagIndex` + `AiAskBookWindow`）**：仅索引当前单书章节（精确 `StartOffset`/`Length`）、角色、设定集与三级地图标记；结合中文 Bigram BM25 词法检索与可选 Ollama `/api/embed` 向量检索（RRF 融合，向量按书缓存于 `RagCache\{bookId:N}.json`，嵌入不可用时自动平滑降级 BM25）；流式回答并支持点击证据卡一键跳转原文/角色/设定集/地图；
+      - **全书/章节设定一致性检查（`AiConsistencyChecker` + `AiConsistencyWindow`）**：按硬件档位分段对照出场角色、关系与设定集排查矛盾，支持单章/范围/全书、暂停/继续/取消、严重度与类别筛选、原句偏移精准跳回、导出 `.txt` 与存入设定集，绝不修改正文；
+      - **3 项 UI Bug 修复**：① `WriterWindow.ShowEntry` 切换未读新章时将编辑器滚动条与光标重置回顶部（保留已读章位置恢复且不干扰跳回原文高亮）；② `MemoPanel` 列表与编辑区之间新增水平 `GridSplitter` 支持自由拖拽调节大小；③ `CharacterGraphWindow` 与 `GraphSurface` 修复 `StretchToViewport` + 外层宿主统一裁切及标签边界自适应，解决关系图超出画板与裁切错位。
+12. **第 10.5 阶段（已完成 ✅）：AI Skill 标准化接入与小模型稳定性增强**
+    - 任务单：`docs\DSH-Task-22.5-AiSkillsAndStability.md`
+    - 核心成果：
+      - **6 份标准化 `SKILL.md` 与打包同步**：将 `comic-storyboard`、`image-prompt`、`lore-extract`、`consistency-check`、`map-planner`、`ask-book-rag` 收编至 `Skills\<skill-id>\SKILL.md` 并在 `build-and-publish.cmd` 中自动同步至 `App\Skills\`；落实英文生图词允许 `-` 与数字、阿拉伯数字统一、极简 JSON 骨架与问书非阻塞流式 + 结束后 `[1]..[K]` 引用核验；
+      - **零依赖混合加载器（`AiSkillRegistry`）**：采用「C# 内置默认兜底 + 本地 `Skills\<id>\SKILL.md` 可选覆写」机制，缺失/空文件/损坏/跨 ID 自动静默回退；代码层锁死安全边界（温度钳位 `[0.0, 0.6]`、越权节忽略、JSON Schema 与审阅箱/单书隔离不可覆写）；
+      - **小模型稳定性底座增强**：`OllamaClient.GenerateStructuredWithRetryAsync` 实现“校验失败 → 回喂精确报错与 `Validator Retry Hints` 纠正重试（上限可控 + 即时取消）”闭环，全面接入 6 大 AI 模块；强化 `AiContextBuilder` 关键词/别名触发与置顶预算截断，以及 `AiConsistencyChecker.BuildFactBaseline` 章节时序基线。
+13. **第十一阶段（已完成 ✅ · v2.0 全部十一阶段收官）**：单书训练数据导出 / 自定义模型支持 + 免费公开发布前全量体检
+    - 任务单：`docs\DSH-Task-23-DatasetExportAndReleaseAudit.md`
+    - 核心成果：
+      - **单书微调数据集导出器（`AiDatasetExporter.cs`，零 WPF 依赖）**：对齐 `LLaMA-Factory` 与 `Unsloth` 标准格式，支持导出 ShareGPT JSONL 与 Alpaca JSONL；系统提示词统一复用 `AiSkillRegistry`（`ask-book-rag`、`lore-extract`、`comic-storyboard`、`image-prompt`）；支持 5 类数据源开关（角色档案/人物关系/设定集条目/已归档漫剧分镜与生图提示词/章节-资料溯源），严格单书隔离、自动排除回收站/空条目、去除 Markdown 装饰符、绝不修改正文与原书 JSON、0 样本禁止写出空文件；支持生成规范 Ollama `Modelfile` 模板与 `ollama create <自定义名> -f Modelfile` 命令。
+      - **导出预览与自定义模型引导 UI（`AiDatasetExportWindow.cs`）**：接入主窗口「更多」菜单与 `AiSettingsDialog`；提供格式单选、5 类数据源勾选、实时计数与前 5 条样本预览、`Modelfile` 模板生成、4 步离线微调指引、空书保护以及切书/删书/关窗自动清理。
+      - **免费公开发布前全量体检**：核查 3 个 `.csproj` 零第三方 NuGet 依赖、MIT 许可、系统字体、原创像素资产、公有领域示范书、无大模型权重；新增 `BookStore.TryCheckWritable` 启动只读目录友好提示；收口 `build-and-publish.cmd`、`pack-portable.cmd`、`.github/workflows/release.yml`、`docs\PORTABLE-QUICKSTART.txt` 及中/英/日三语 `README`。
 
 *(完整规划与硬件三档规格详见 `docs\ROADMAP-v2.md`)*
 
@@ -85,6 +102,7 @@
 ## 3. 当前基线状态
 
 - 截至交接时，在 `src\` 下全量运行通过：
-  - `NovelsoulChecks.exe`：**450 PASS，0 FAIL**（退出码 0，含原 439 项 + Task 21 核心校验 11 项）
-  - `NovelsoulWindowChecks.exe`：**408 PASS，0 FAIL**（退出码 0，含原 399 项 + Task 21 窗口校验 9 项，无 CLR 断言）
-- 直接开新对话后，对助手说：**“阅读 `NEXT_SESSION_HANDOFF.md`、`docs/ROADMAP-v2.md` 和 `AGENTS.md`，规划并开始第十阶段（DSH Task 22）：AI 地图规划 + 问书（RAG）+ 一致性检查开发。”** 即可直接开工。
+  - `NovelsoulChecks.exe`：**491 PASS，0 FAIL**（退出码 0，含原 478 项 + Task 23 核心与发布体检校验 13 项）
+  - `NovelsoulWindowChecks.exe`：**429 PASS，0 FAIL**（退出码 0，含原 417 项 + Task 23 窗口校验 10 项及其他新增断言，无 CLR 断言）
+  - `App\` 已同步打包 `Novelsoul.exe`、`Skills\`（6 份 `SKILL.md`）与 `LICENSE`，无 `.pdb` 或临时垃圾文件。
+  - v2.0 路线图全部十一阶段已完成并通过验收。

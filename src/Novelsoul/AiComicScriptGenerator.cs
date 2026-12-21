@@ -312,16 +312,8 @@ public static class AiComicScriptGenerator
         AiArtStylePreset stylePreset)
     {
         AiArtStyleInfo styleInfo = AiImagePromptGenerator.GetStyleInfo(stylePreset);
-        const string systemPrompt =
-            "你是《书魂》（Novelsoul）本地 AI 漫剧分镜编剧与导演助手。" +
-            "请将小说正文改编为节奏紧凑、画面感强的 AI 漫剧分镜脚本，严禁修改或改写原稿。" +
-            "严格按 JSON Schema 输出对象（包含 episode_title 与 shots 数组），每个分镜必须包含：" +
-            "shot_number（从指定起始镜号连续递增）、shot_scale（特写/近景/中景/全景/远景）、" +
-            "camera_movement（运镜与转场，如推镜/拉镜/摇镜/跟拍/固定/硬切/叠化）、" +
-            "visual_description（具体构图、光影、环境与镜头焦点）、" +
-            "characters_and_action（出场角色姓名、姿态动作与微表情，严格遵循给定外貌锚点）、" +
-            "dialogue（人物台词，无则为空字符串）、narration（旁白或内心独白，无则为空字符串）、" +
-            "sound_bgm（环境音效与配乐氛围建议）、duration_seconds（建议时长秒数，整数 2~12）。";
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.ComicStoryboard);
+        string systemPrompt = skill.SystemPrompt;
 
         var user = new StringBuilder();
         user.Append("【作品】《").Append(book.Title).Append("》\n");
@@ -413,6 +405,7 @@ public static class AiComicScriptGenerator
         };
 
         AiTierPreset tierPreset = AiSettingsRules.GetPreset(settings.Tier);
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.ComicStoryboard);
         var warnings = new List<string>();
         AiErrorKind lastErrorKind = AiErrorKind.None;
         string? lastShotSummary = null;
@@ -439,14 +432,20 @@ public static class AiComicScriptGenerator
                 AllowLanEndpoint = settings.AllowLanEndpoint,
                 Model = settings.Model,
                 Messages = messages,
-                Temperature = Math.Clamp(Math.Min(settings.Temperature, 0.4), 0.1, 0.8),
+                Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
                 NumCtx = tierPreset.OllamaNumCtx
             };
 
-            AiChatResult raw;
+            AiStructuredRetryResult raw;
             try
             {
-                raw = await client.GenerateStructuredAsync(request, ComicScriptJsonSchema, ct).ConfigureAwait(false);
+                raw = await client.GenerateStructuredWithRetryAsync(
+                    request,
+                    ComicScriptJsonSchema,
+                    ValidateChunkOutput,
+                    skill.ValidatorRetryHints,
+                    maxRetries: 1,
+                    ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -468,6 +467,9 @@ public static class AiComicScriptGenerator
                 warnings.Add($"第 {i + 1} 段：{raw.ErrorMessage}");
                 continue;
             }
+
+            if (!raw.ValidationPassed && !string.IsNullOrWhiteSpace(raw.ErrorMessage))
+                warnings.Add($"第 {i + 1} 段校验提示：{raw.ErrorMessage}");
 
             (List<AiComicShot> parsedShots, string? epTitle, string? parseErr) = ParseChunkResponse(raw.Content);
             if (parseErr != null)
@@ -505,6 +507,76 @@ public static class AiComicScriptGenerator
         string? warningSummary = warnings.Count > 0 ? string.Join("；", warnings) : null;
         onProgress?.Invoke(new AiComicGenerationProgress(chunks.Count, chunks.Count, script.Shots.Count, true, false, warningSummary));
         return new AiComicScriptResult(true, script, AiErrorKind.None, warningSummary);
+    }
+
+    /// <summary>Validates storyboard chunk JSON for 9-field completeness, duration [2..10], and consecutive shot numbers.</summary>
+    public static AiStructuredValidationResult ValidateChunkOutput(string? rawContent)
+    {
+        string unwrapped = AiLoreExtractor.UnwrapJsonText(rawContent);
+        if (string.IsNullOrWhiteSpace(unwrapped))
+            return AiStructuredValidationResult.Fail("输出为空，缺少合法 JSON 对象。");
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(unwrapped);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return AiStructuredValidationResult.Fail("根节点必须是 JSON 对象。");
+
+            JsonElement root = doc.RootElement;
+            if (!root.TryGetProperty("shots", out JsonElement shotsEl) || shotsEl.ValueKind != JsonValueKind.Array)
+                return AiStructuredValidationResult.Fail("缺少 shots 数组。");
+            if (shotsEl.GetArrayLength() == 0)
+                return AiStructuredValidationResult.Fail("shots 数组为空，至少需要 1 个分镜。");
+
+            string[] requiredKeys =
+            {
+                "shot_number", "shot_scale", "camera_movement", "visual_description",
+                "characters_and_action", "dialogue", "narration", "sound_bgm", "duration_seconds"
+            };
+
+            int? prevShot = null;
+            int idx = 0;
+            foreach (JsonElement item in shotsEl.EnumerateArray())
+            {
+                idx++;
+                if (item.ValueKind != JsonValueKind.Object)
+                    return AiStructuredValidationResult.Fail($"第 {idx} 个分镜不是 JSON 对象。");
+
+                foreach (string key in requiredKeys)
+                {
+                    if (!item.TryGetProperty(key, out _))
+                        return AiStructuredValidationResult.Fail($"第 {idx} 镜缺少必填字段 '{key}'。");
+                }
+
+                string visual = AiImagePromptGenerator.ReadString(item, "visual_description");
+                string action = AiImagePromptGenerator.ReadString(item, "characters_and_action");
+                if (string.IsNullOrWhiteSpace(visual) && string.IsNullOrWhiteSpace(action))
+                    return AiStructuredValidationResult.Fail($"第 {idx} 镜的 visual_description 与 characters_and_action 不能同时为空。");
+
+                if (!item.TryGetProperty("shot_number", out JsonElement numEl) ||
+                    numEl.ValueKind != JsonValueKind.Number || !numEl.TryGetInt32(out int shotNum) || shotNum < 1)
+                {
+                    return AiStructuredValidationResult.Fail($"第 {idx} 镜的 shot_number 必须是 >= 1 的整数。");
+                }
+
+                if (prevShot.HasValue && shotNum != prevShot.Value + 1)
+                    return AiStructuredValidationResult.Fail($"镜号不连续：第 {prevShot.Value} 镜之后出现第 {shotNum} 镜，应连续递增。");
+                prevShot = shotNum;
+
+                if (!item.TryGetProperty("duration_seconds", out JsonElement durEl) ||
+                    durEl.ValueKind != JsonValueKind.Number || !durEl.TryGetDouble(out double dur) ||
+                    dur < 2.0 || dur > 10.0)
+                {
+                    return AiStructuredValidationResult.Fail($"第 {shotNum} 镜的 duration_seconds 必须在 2~10 秒之间。");
+                }
+            }
+
+            return AiStructuredValidationResult.Ok;
+        }
+        catch (JsonException ex)
+        {
+            return AiStructuredValidationResult.Fail($"JSON 解析失败：{ex.Message}");
+        }
     }
 
     /// <summary>Parses a single chunk's JSON response into normalized <see cref="AiComicShot"/> entries.</summary>

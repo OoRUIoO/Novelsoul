@@ -64,6 +64,8 @@ jobs:
             Set-Content -Path "$dir/portable.mode" -Value $portableMarker -Encoding UTF8
             Set-Content -Path "$dir/Start-Portable.cmd" -Value $launcher -Encoding ASCII
             Copy-Item docs/PORTABLE-QUICKSTART.txt "$dir/QUICKSTART.txt"
+            if (Test-Path "Skills") { Copy-Item "Skills" "$dir/Skills" -Recurse -Force }
+            if (Test-Path "LICENSE") { Copy-Item "LICENSE" "$dir/LICENSE" -Force }
           }
 
           Compress-Archive -Path dist/portable/* -DestinationPath dist/Novelsoul-win-x64-portable.zip -Force

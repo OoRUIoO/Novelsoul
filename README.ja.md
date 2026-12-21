@@ -78,6 +78,8 @@
 - **創作相談プリセット**：プロット展開、キャラ整合性確認、伏線アイデア、ネーミング支援の 4 プリセットを搭載し、AI の回答を任意の設定フォルダへワンクリック保存可能。
 - **キャラ／シーン画像生成プロンプト作成**：キャラ設定・3 階層マップ地点・設定カード・本文選択箇所から、日本語／中国語描写＋英語ポジティブ／ネガティブプロンプト（SD / ComfyUI / Midjourney `--ar` 対応）＋一貫性アンカーを生成（6 種の画風＆6 種の構図プリセット）。
 - **AI 漫画・動画コンテ台本ワークベンチ**：章や選択範囲を 9 項目（カット番号・ショットサイズ・カメラワーク・画面描写・動作表情・セリフ・ナレーション・SE/BGM・目安秒数）のコンテに自動分解。カード／表の 2 ビュー編集、1 カットごとの画像プロンプト生成、設定資料集への保存、`.txt` / `.csv` 出力に対応。
+- **AI マップ生成・Ask-Book (RAG)・設定整合性チェック**：空間プランニング JSON とプロシージャル地形生成の連携、Bigram BM25＋埋め込み検索による出典ジャンプ付き Q&A、章単位／全巻の設定矛盾チェックを搭載。
+- **標準化 AI スキル＆単一作品データ出力**：6 種の `Skills/<id>/SKILL.md` をゼロ依存で読み込む `AiSkillRegistry` に加え、確定済み設定を ShareGPT / Alpaca JSONL と Ollama `Modelfile` テンプレートとして出力可能（Unsloth / LLaMA-Factory での外部微調整に対応）。
 
 ---
 
@@ -121,7 +123,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-現在のテスト基準：`NovelsoulChecks` **450 PASS / 0 FAIL**、`NovelsoulWindowChecks` **408 PASS / 0 FAIL**。
+現在のテスト基準：`NovelsoulChecks` **491 PASS / 0 FAIL**、`NovelsoulWindowChecks` **429 PASS / 0 FAIL**。
 
 ---
 
@@ -134,6 +136,8 @@ src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 - [Nodify](https://github.com/miroiu/nodify) — ノードグラフ操作体験の参考
 - [Achilng/floral-notepaper](https://github.com/Achilng/floral-notepaper) — 最前面付箋ウィンドウおよびクイックメモ体験の着想参考
 - [Ollama](https://github.com/ollama/ollama) — ローカル LLM ストリーミング API・構造化出力プロトコル
+- [instructor](https://github.com/567-labs/instructor) / [SillyTavern](https://github.com/SillyTavern/SillyTavern) / [graphiti](https://github.com/getzep/graphiti) — 構造化リトライ、キーワード予算制御、時系列ベースラインの設計参考
+- [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) / [Unsloth](https://github.com/unslothai/unsloth) — ShareGPT / Alpaca JSONL 学習データ形式の準拠参考
 
 ---
 

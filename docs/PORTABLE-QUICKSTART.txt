@@ -9,8 +9,12 @@
    即可随身携带；如需改存到 Windows 默认用户目录，删除 portable.mode 即可。
 3. 首次运行安全提示：开源软件未购买商业签名证书，Windows 首次打开可能弹出蓝色
    SmartScreen 提示，点击「更多信息」->「仍要运行」即可。
-4. 本地 AI（可选）：无需 AI 也可完整写作。如需 AI 辅助，安装 Ollama (https://ollama.com/)
-   后执行 `ollama pull qwen3:8b`，再在书魂右侧「AI 设置」测试连接即可。
+4. 本地 AI（可选）：无需 AI 也可完整写作、使用设定集、三级地图与 TXT 导入。
+   如需 AI 辅助（资料提取、生图词、漫剧分镜、AI 地图规划、问书 RAG、一致性检查），
+   安装 Ollama (https://ollama.com/) 后执行 `ollama pull qwen3:8b`，再在书魂右侧
+   「AI 设置」测试连接即可。目录内 Skills\ 为标准化 AI 技能提示词（可选自定义）。
+5. 自定义模型与训练数据导出：在「更多 → 导出训练数据集 / 自定义模型…」可将单本小说
+   已确认设定导出为 ShareGPT / Alpaca JSONL 与 Ollama Modelfile 模板。
 
 ------------------------------------------------------------------------
 
@@ -22,8 +26,11 @@
    USB メモリに入れて持ち運べます。
 3. 初回起動時の警告：Windows SmartScreen の青い画面が表示された場合は、
    「詳細情報」→「実行」をクリックしてください。
-4. ローカル AI（任意）：AI なしでも全執筆機能が使えます。AI 機能を使う場合は
-   Ollama (https://ollama.com/) を導入後、`ollama pull qwen3:8b` を実行してください。
+4. ローカル AI（任意）：AI なしでも執筆・設定資料集・3 階層マップ・TXT 取込をすべて
+   利用できます。AI 機能を使う場合は Ollama (https://ollama.com/) を導入後、
+   `ollama pull qwen3:8b` を実行してください（Skills\ は標準化 AI スキル定義です）。
+5. 学習データ出力：「その他 → 学習データ出力 / カスタムモデル…」から単一作品の
+   ShareGPT / Alpaca JSONL と Ollama Modelfile テンプレートを出力できます。
 
 ------------------------------------------------------------------------
 
@@ -35,8 +42,12 @@
    Japanese Romance of the Three Kingdoms showcase books).
 3. First-Run Tip: Since this open-source app is unsigned, Windows SmartScreen may
    show a prompt on first launch. Click "More info" -> "Run anyway".
-4. Local AI (Optional): Works 100% offline without AI. For local AI features,
-   install Ollama (https://ollama.com/), run `ollama pull qwen3:8b`, and test the
-   connection in Novelsoul's AI Settings.
+4. Local AI (Optional): Works 100% offline without AI (writing, Codex, 3-level maps,
+   and smart TXT import). For local AI features (Lore Extract, Image Prompts, Comic
+   Storyboards, AI Map Planner, Ask-Book RAG, Consistency Check), install Ollama
+   (https://ollama.com/), run `ollama pull qwen3:8b`, and test in AI Settings.
+   The Skills\ folder contains standardized AI skill definitions.
+5. Dataset Export & Custom Models: Use "More -> Export Training Dataset / Custom Model..."
+   to export confirmed single-book data as ShareGPT / Alpaca JSONL + Ollama Modelfile.
 
 Project Home: https://github.com/OoRUIoO/Novelsoul

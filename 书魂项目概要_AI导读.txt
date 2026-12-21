@@ -1,6 +1,6 @@
 ================================================================================
 书魂（Novelsoul）项目概要 · AI 导读版
-更新日期：2026-12-07
+更新日期：2026-12-21
 用途：帮助任意 AI 助手、新对话 Agent 或协作者在 1 分钟内准确理解《书魂》的产品定位、
       核心愿景、不可逾越的设计红线、当前已实现能力、后续演进路线与技术架构。
 ================================================================================
@@ -59,7 +59,7 @@
    - 新增模型字段均使用可选可空扩展（WhenWritingNull），只读打开旧书绝不擅自改写原文件。
 
 
-四、当前已实现的核心模块全景（截至第 1~9 阶段已完成）
+四、当前已实现的核心模块全景（第 1~11 阶段 v2.0 全部完成）
 --------------------------------------------------------------------------------
 1. 写作主工作台与 TXT 智能导入
    - 多书书架、章节增删改与排序、正文防抖自动保存、TXT 导出与单书备份恢复。
@@ -116,18 +116,25 @@
    - AI 漫剧分镜脚本工作台（AiComicScriptGenerator + AiComicScriptWindow）：支持当前章节或选中片段改编，长文按硬件三档自动分段续接镜号并自动注入出场角色外貌锚点；支持表格/卡片双视图编辑、单镜一键生成生图提示词、以 StatTable 结构化表格或文字卡存入「📁 视觉与改编」（保留源章节 MemoSource 双向跳转），并支持导出 TXT 与 UTF-8 BOM CSV。
    - 右栏 AiPanel、角色详情窗（「生成立绘提示词」）与主窗/右键菜单全面打通，切书/删书/关窗即时取消后台生成且绝不修改正文。
 
+8. AI 地图规划 + 问书（RAG）+ 设定一致性检查（DSH Task 22）
+   - AI 地图规划与程序化地形生成器（AiMapPlanner + ProceduralMapGenerator + AiMapPlanWindow）：由 Ollama 输出结构化空间规划（地形风格/区域/河流/道路/地点标记），程序化生成合法 NovelMap（支持重随 Seed 与撤销栈应用/下钻），并自动关联同书设定集 MemoId。
+   - 本地「问书（RAG）」带原文出处（BookRagIndex + AiAskBookWindow）：仅索引当前单书章节（精确偏移）、角色、设定集与三级地图标记；融合中文 Bigram BM25 与可选 Ollama /api/embed 向量检索（RRF 融合，不可用时自动降级 BM25），点击证据卡一键跳转原文/角色/设定集/地图。
+   - 全书/章节设定一致性检查（AiConsistencyChecker + AiConsistencyWindow）：对照出场角色、关系与设定集排查矛盾，支持单章/范围/全书、暂停/继续/取消、严重度筛选、原句偏移精准跳回、导出 TXT 与存入设定集，绝不修改正文。
 
-五、后续规划演进路线（第 10~11 阶段）
+9. AI Skill 标准化接入与小模型稳定性增强（DSH Task 22.5）
+   - 6 份标准化 SKILL.md（comic-storyboard、image-prompt、lore-extract、consistency-check、map-planner、ask-book-rag）集中维护于 Skills/<skill-id>/SKILL.md，构建打包时自动同步至 App/Skills/。
+   - 零依赖混合加载器（AiSkillRegistry）：内置 C# 默认兜底 + 本地 SKILL.md 可选覆写，代码层锁死温度钳位 [0.0, 0.6]、JSON Schema 与单书隔离安全边界。
+   - OllamaClient.GenerateStructuredWithRetryAsync 校验失败自动回喂精确报错重试闭环，全面接入 6 大 AI 模块；强化 AiContextBuilder 关键词/别名触发与 AiConsistencyChecker 章节时序基线。
+
+10. 单书训练数据导出 / 自定义模型支持 + 公开发布体检（DSH Task 23）
+   - 单书微调数据集导出器（AiDatasetExporter + AiDatasetExportWindow）：对齐 LLaMA-Factory 与 Unsloth 标准，导出 ShareGPT / Alpaca JSONL（5 类单书数据源开关、复用 AiSkillRegistry 系统提示词、排除回收站与空条目、只读不改原书、0 样本禁写空文件），并支持生成规范 Ollama Modelfile 模板与 ollama create 命令。
+   - 免费公开发布前全量体检：3 个 .csproj 零第三方 NuGet 依赖、MIT 许可、系统字体、原创像素资产、公有领域示范书、无大模型权重；新增 BookStore.TryCheckWritable 只读目录启动友好提示，收口打包脚本、CI 发布流与三语 README。
+
+
+五、演进状态与后续规划（v2.0 已收官，即将进入 v3.0）
 --------------------------------------------------------------------------------
-- 第十阶段（DSH Task 22 · 下一步）：AI 地图规划 + 问书（RAG）+ 设定一致性检查
-  * AI 输出结构化地图规划（区域/地形占比/河流走向/关隘城市）-> 驱动书魂程序化地形生成器自动成图并可微调。
-  * 本地向量检索「问书」：针对当前书提问并给出原文出处。
-  * 设定一致性检查：排查全书前后疑似矛盾（如瞳色、境界、时间线冲突），列出清单交由作者决定。
-
-- 第十一阶段（DSH Task 23）：自定义模型支持与公开发布体检
-  * 支持将作者已确认的角色卡、章节摘要与问答导出为标准训练数据（供外部 Unsloth / LLaMA-Factory LoRA 微调
-    及 Ollama Modelfile 定制文风/格式）。
-  * 公开发布前全面体检：许可证与原创素材合规核对、默认可写路径体验、免安装绿色分发包与使用指南。
+- v2.0 路线图全部 11 个阶段（含第 8.5、10.5 阶段）已全部实现并通过自动化测试验收。
+- 后续将围绕实际创作需求规划 v3.0 路线图（docs/ROADMAP-v3.md）及 DSH-Task-24+ 任务单。
 
 
 六、技术架构与质量基线速览
@@ -137,9 +144,9 @@
 - 发布产物：App/Novelsoul.exe（根目录 `启动书魂.lnk` 指向 `App/Novelsoul.exe --data Novelsoul-Workspace/Books`）。
 - 书籍单文件模型（Book）：SchemaVersion、Id、Title、Entries（章节与旧设定）、Knowledge（角色与关系）、
   Map（一级及 SubMaps 二/三级地图）、Memos（设定集条目、纸色、来源与结构化模板）、CodexFolders（设定集文件夹树）。
-- 当前自动化测试基线（截至第 9 阶段）：
-  * 核心逻辑测试（NovelsoulChecks.exe）：450 PASS，0 FAIL
-  * WPF 窗口测试（NovelsoulWindowChecks.exe）：408 PASS，0 FAIL（含可注入 Mock Handler 离线 AI 测试、生图提示词与漫剧分镜全链路验证）
+- 当前自动化测试基线（v2.0 收官，截至第 11 阶段）：
+  * 核心逻辑测试（NovelsoulChecks.exe）：491 PASS，0 FAIL
+  * WPF 窗口测试（NovelsoulWindowChecks.exe）：429 PASS，0 FAIL（含可注入 Mock Handler 离线 AI 测试与全模块自动化验证）
 
 
 七、延伸阅读索引（给接手开发或深入协作的 AI）
@@ -147,5 +154,5 @@
 - 开发参考与外部项目核对规范：AGENTS.md
 - 最新会话状态与沙箱离线构建指引：NEXT_SESSION_HANDOFF.md
 - 第 5~11 阶段中长期详细路线图：docs/ROADMAP-v2.md
-- 各阶段详细开发任务单：docs/DSH-Task-13-*.md ~ docs/DSH-Task-21-*.md
+- 各阶段详细开发任务单：docs/DSH-Task-13-*.md ~ docs/DSH-Task-23-*.md
 ================================================================================

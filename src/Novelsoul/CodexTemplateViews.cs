@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -1619,6 +1620,9 @@ public sealed class CodexStatTableEditor : Grid
     private readonly Button addColBtn;
     private readonly Button delRowBtn;
     private readonly Button delColBtn;
+    private readonly Button copyTextBtn;
+    private readonly Button exportTxtBtn;
+    private readonly Button exportCsvBtn;
     private readonly Grid tableGrid = new();
 
     private CodexStructure? structure;
@@ -1636,7 +1640,10 @@ public sealed class CodexStatTableEditor : Grid
         delRowBtn.Foreground = CharacterUi.Danger;
         delColBtn = MakeBtn("", DeleteLastColumn);
         delColBtn.Foreground = CharacterUi.Danger;
-        foreach (Button btn in new[] { addRowBtn, addColBtn, delRowBtn, delColBtn })
+        copyTextBtn = MakeBtn("", CopyTableText);
+        exportTxtBtn = MakeBtn("", ExportTableTxt);
+        exportCsvBtn = MakeBtn("", ExportTableCsv);
+        foreach (Button btn in new[] { addRowBtn, addColBtn, delRowBtn, delColBtn, copyTextBtn, exportTxtBtn, exportCsvBtn })
             toolbar.Children.Add(btn);
         SetRow(toolbar, 0);
         Children.Add(toolbar);
@@ -1655,10 +1662,16 @@ public sealed class CodexStatTableEditor : Grid
 
     public event Action? StructureChanged;
 
+    public Func<string?>? TitleProvider { get; set; }
+    public Action<string>? StatusFeedback { get; set; }
+
     public Button AddRowButton => addRowBtn;
     public Button AddColumnButton => addColBtn;
     public Button DeleteRowButton => delRowBtn;
     public Button DeleteColumnButton => delColBtn;
+    public Button CopyTableButton => copyTextBtn;
+    public Button ExportTxtButton => exportTxtBtn;
+    public Button ExportCsvButton => exportCsvBtn;
 
     public void Bind(CodexStructure target)
     {
@@ -1677,6 +1690,9 @@ public sealed class CodexStatTableEditor : Grid
         addColBtn.Content = Localization.T("Codex.Table.AddCol");
         delRowBtn.Content = Localization.T("Codex.Table.DelRow");
         delColBtn.Content = Localization.T("Codex.Table.DelCol");
+        copyTextBtn.Content = Localization.T("Codex.Table.CopyText");
+        exportTxtBtn.Content = Localization.T("Codex.Table.ExportTxt");
+        exportCsvBtn.Content = Localization.T("Codex.Table.ExportCsv");
     }
 
     public void AddRow()
@@ -1837,6 +1853,60 @@ public sealed class CodexStatTableEditor : Grid
     {
         delRowBtn.IsEnabled = (structure?.Rows?.Count ?? 0) > 0;
         delColBtn.IsEnabled = (structure?.Columns?.Count ?? 0) > 1;
+        bool hasContent = structure != null && ((structure.Rows?.Count ?? 0) > 0 || (structure.Columns?.Count ?? 0) > 0);
+        copyTextBtn.IsEnabled = hasContent;
+        exportTxtBtn.IsEnabled = hasContent;
+        exportCsvBtn.IsEnabled = hasContent;
+    }
+
+    private void CopyTableText()
+    {
+        string text = CodexExport.FormatTableAsPlainText(TitleProvider?.Invoke(), structure);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusFeedback?.Invoke(Localization.T("Codex.Export.Empty"));
+            return;
+        }
+        try { Clipboard.SetText(text); } catch { }
+        StatusFeedback?.Invoke(Localization.T("Codex.Export.Copied"));
+    }
+
+    private void ExportTableTxt()
+    {
+        string text = CodexExport.FormatTableAsPlainText(TitleProvider?.Invoke(), structure);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusFeedback?.Invoke(Localization.T("Codex.Export.Empty"));
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Text (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            FileName = CodexExport.SanitizeFileName(TitleProvider?.Invoke(), "table") + ".txt"
+        };
+        if (dlg.ShowDialog() != true) return;
+        CodexExport.WriteUtf8BomFile(dlg.FileName, text);
+        StatusFeedback?.Invoke(Localization.T("Codex.Export.Saved", Path.GetFileName(dlg.FileName)));
+    }
+
+    private void ExportTableCsv()
+    {
+        string csv = CodexExport.FormatTableAsCsv(structure);
+        if (string.IsNullOrWhiteSpace(csv))
+        {
+            StatusFeedback?.Invoke(Localization.T("Codex.Export.Empty"));
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "CSV (*.csv)|*.csv",
+            DefaultExt = ".csv",
+            FileName = CodexExport.SanitizeFileName(TitleProvider?.Invoke(), "table") + ".csv"
+        };
+        if (dlg.ShowDialog() != true) return;
+        CodexExport.WriteUtf8BomFile(dlg.FileName, csv);
+        StatusFeedback?.Invoke(Localization.T("Codex.Export.Saved", Path.GetFileName(dlg.FileName)));
     }
 
     private static Button MakeBtn(string label, Action action)

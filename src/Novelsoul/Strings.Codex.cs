@@ -113,6 +113,15 @@ internal static partial class Strings
         yield return E("Codex.Table.DelRow", "删除行", "行を削除", "Delete row");
         yield return E("Codex.Table.DelCol", "删除列", "列を削除", "Delete column");
         yield return E("Codex.Table.NewCol", "新列", "新しい列", "Column");
+        yield return E("Codex.Table.CopyText", "复制表格文本", "表をコピー", "Copy table");
+        yield return E("Codex.Table.ExportTxt", "导出 TXT…", "TXT出力…", "Export TXT…");
+        yield return E("Codex.Table.ExportCsv", "导出 CSV…", "CSV出力…", "Export CSV…");
+
+        yield return E("Codex.Action.CopyText", "复制纯文本", "テキストコピー", "Copy text");
+        yield return E("Codex.Action.ExportTxt", "导出 TXT…", "TXT出力…", "Export TXT…");
+        yield return E("Codex.Export.Copied", "已复制纯文本到剪贴板。", "テキストをクリップボードにコピーしました。", "Plain text copied to clipboard.");
+        yield return E("Codex.Export.Saved", "已导出：{0}", "出力完了：{0}", "Exported: {0}");
+        yield return E("Codex.Export.Empty", "当前条目暂无可导出内容。", "出力できる内容がありません。", "Nothing to export for this entry.");
 
         yield return E("Codex.Char.OpenDetail", "打开角色详情窗", "人物詳細を開く", "Open character window");
         yield return E("Codex.Char.OpenGraph", "打开角色关系图", "人物関係図を開く", "Open character graph");

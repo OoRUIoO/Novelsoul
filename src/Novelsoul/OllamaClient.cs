@@ -48,6 +48,38 @@ public sealed record AiChatResult(
     AiErrorKind ErrorKind,
     string ErrorMessage);
 
+/// <summary>Result of a lightweight business/schema validation check on structured JSON output.</summary>
+public sealed record AiStructuredValidationResult(bool IsValid, string? ErrorSummary = null)
+{
+    public static AiStructuredValidationResult Ok { get; } = new(true, null);
+    public static AiStructuredValidationResult Fail(string error) => new(false, error);
+}
+
+/// <summary>Result of <see cref="OllamaClient.GenerateStructuredWithRetryAsync"/> including retry telemetry.</summary>
+public sealed record AiStructuredRetryResult(
+    bool Success,
+    string Content,
+    AiErrorKind ErrorKind,
+    string ErrorMessage,
+    int AttemptsUsed,
+    bool ValidationPassed,
+    IReadOnlyList<string> ValidationErrors);
+
+/// <summary>Parameters for a local Ollama /api/embed batch embedding request.</summary>
+public sealed record AiEmbedRequest(
+    string Endpoint,
+    bool AllowLanEndpoint,
+    string Model,
+    IReadOnlyList<string> Inputs,
+    int? NumCtx = null);
+
+/// <summary>Result of an Ollama /api/embed call.</summary>
+public sealed record AiEmbedResult(
+    bool Success,
+    IReadOnlyList<float[]> Embeddings,
+    AiErrorKind ErrorKind,
+    string ErrorMessage);
+
 /// <summary>
 /// Pure .NET 10 HttpClient wrapper for local Ollama (/api/tags and /api/chat).
 /// Supports injectable <see cref="HttpMessageHandler"/> for 100% offline automated testing,
@@ -311,9 +343,235 @@ public sealed class OllamaClient : IDisposable
         }
     }
 
+    /// <summary>
+    /// Calls <see cref="GenerateStructuredAsync"/> and, if JSON parsing or business validation fails,
+    /// feeds back the exact error and optional <paramref name="validatorRetryHints"/> up to
+    /// <paramref name="maxRetries"/> times (clamped to [0, 2] to prevent infinite loops).
+    /// </summary>
+    public async Task<AiStructuredRetryResult> GenerateStructuredWithRetryAsync(
+        AiChatRequest request,
+        string jsonSchema,
+        Func<string, AiStructuredValidationResult>? validator,
+        string? validatorRetryHints = null,
+        int maxRetries = 1,
+        CancellationToken ct = default,
+        bool retryOnParseFailure = false)
+    {
+        if (request == null) throw new ArgumentNullException(nameof(request));
+        int boundedRetries = Math.Clamp(maxRetries, 0, 2);
+        var workingMessages = new List<AiChatMessage>(request.Messages ?? new List<AiChatMessage>());
+        var validationErrors = new List<string>();
+
+        for (int attempt = 0; attempt <= boundedRetries; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var attemptRequest = new AiChatRequest
+            {
+                Endpoint = request.Endpoint,
+                AllowLanEndpoint = request.AllowLanEndpoint,
+                Model = request.Model,
+                Messages = workingMessages,
+                Temperature = request.Temperature,
+                NumCtx = request.NumCtx
+            };
+
+            AiChatResult raw = await GenerateStructuredAsync(attemptRequest, jsonSchema, ct).ConfigureAwait(false);
+            if (!raw.Success)
+            {
+                if (!retryOnParseFailure ||
+                    raw.ErrorKind is AiErrorKind.InvalidEndpoint or AiErrorKind.ConnectionRefused or
+                    AiErrorKind.ModelNotFound or AiErrorKind.Timeout or AiErrorKind.Canceled)
+                {
+                    return new AiStructuredRetryResult(
+                        false, raw.Content, raw.ErrorKind, raw.ErrorMessage,
+                        attempt + 1, false, validationErrors);
+                }
+
+                string parseErr = string.IsNullOrWhiteSpace(raw.ErrorMessage) ? "JSON 解析失败" : raw.ErrorMessage;
+                validationErrors.Add(parseErr);
+
+                if (attempt < boundedRetries)
+                {
+                    workingMessages.Add(new AiChatMessage("user", BuildValidationRetryMessage(parseErr, validatorRetryHints)));
+                    continue;
+                }
+
+                return new AiStructuredRetryResult(
+                    false, raw.Content, raw.ErrorKind, parseErr,
+                    attempt + 1, false, validationErrors);
+            }
+
+            if (validator == null)
+            {
+                return new AiStructuredRetryResult(
+                    true, raw.Content, AiErrorKind.None, "",
+                    attempt + 1, true, validationErrors);
+            }
+
+            AiStructuredValidationResult val = validator(raw.Content);
+            if (val.IsValid)
+            {
+                return new AiStructuredRetryResult(
+                    true, raw.Content, AiErrorKind.None, "",
+                    attempt + 1, true, validationErrors);
+            }
+
+            string errSummary = string.IsNullOrWhiteSpace(val.ErrorSummary)
+                ? "结构化输出未通过业务规则校验。"
+                : val.ErrorSummary.Trim();
+            validationErrors.Add(errSummary);
+
+            if (attempt < boundedRetries)
+            {
+                string compactPrev = raw.Content.Length > 1800 ? raw.Content[..1800] + "…" : raw.Content;
+                workingMessages.Add(new AiChatMessage("assistant", compactPrev));
+                workingMessages.Add(new AiChatMessage("user", BuildValidationRetryMessage(errSummary, validatorRetryHints)));
+                continue;
+            }
+
+            return new AiStructuredRetryResult(
+                true, raw.Content, AiErrorKind.None, errSummary,
+                attempt + 1, false, validationErrors);
+        }
+
+        return new AiStructuredRetryResult(
+            false, "", AiErrorKind.InvalidResponse, "重试次数已达上限。",
+            boundedRetries + 1, false, validationErrors);
+    }
+
+    private static string BuildValidationRetryMessage(string errorSummary, string? validatorRetryHints)
+    {
+        var sb = new StringBuilder();
+        sb.Append("你上一次输出的 JSON 未通过校验：\n").Append(errorSummary).Append('\n');
+        if (!string.IsNullOrWhiteSpace(validatorRetryHints))
+            sb.Append("\n【修正指引】\n").Append(validatorRetryHints.Trim()).Append('\n');
+        sb.Append("\n请仅输出修正后的完整合法 JSON 对象，不要附加任何解释或代码围栏。");
+        return sb.ToString();
+    }
+
     public void Dispose()
     {
         if (disposeClient) httpClient.Dispose();
+    }
+
+    public async Task<AiEmbedResult> EmbedAsync(AiEmbedRequest request, CancellationToken ct = default)
+    {
+        if (request == null) throw new ArgumentNullException(nameof(request));
+        if (!AiSettingsRules.ValidateEndpoint(request.Endpoint, request.AllowLanEndpoint, out Uri? baseUri, out string validationError))
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.InvalidEndpoint, validationError);
+        if (string.IsNullOrWhiteSpace(request.Model))
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.ModelNotFound, Localization.T("Ai.Err.ModelNotFound", ""));
+        if (request.Inputs == null || request.Inputs.Count == 0)
+            return new AiEmbedResult(true, Array.Empty<float[]>(), AiErrorKind.None, "");
+
+        string payloadJson;
+        try
+        {
+            payloadJson = BuildEmbedPayloadJson(request);
+        }
+        catch (JsonException ex)
+        {
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.InvalidResponse, Localization.T("Ai.Err.InvalidResponse", ex.Message));
+        }
+
+        Uri embedUri = new(baseUri!, "/api/embed");
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (ChatRequestTimeout != Timeout.InfiniteTimeSpan)
+            timeoutCts.CancelAfter(ChatRequestTimeout);
+
+        try
+        {
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, embedUri)
+            {
+                Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
+            };
+
+            using HttpResponseMessage resp = await httpClient
+                .SendAsync(httpReq, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
+                .ConfigureAwait(false);
+
+            string body = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                AiChatResult fail = ClassifyHttpFailure(resp.StatusCode, resp.ReasonPhrase, body, request.Model);
+                return new AiEmbedResult(false, Array.Empty<float[]>(), fail.ErrorKind, fail.ErrorMessage);
+            }
+
+            List<float[]> vectors = ParseEmbeddingsResponse(body);
+            return new AiEmbedResult(true, vectors, AiErrorKind.None, "");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.Timeout, Localization.T("Ai.Err.Timeout"));
+        }
+        catch (HttpRequestException)
+        {
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.ConnectionRefused, Localization.T("Ai.Err.ConnectionRefused"));
+        }
+        catch (JsonException ex)
+        {
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.InvalidResponse, Localization.T("Ai.Err.InvalidResponse", ex.Message));
+        }
+        catch (Exception ex)
+        {
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.HttpError, Localization.T("Ai.Err.HttpError", 0, ex.Message));
+        }
+    }
+
+    private static string BuildEmbedPayloadJson(AiEmbedRequest request)
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("model", request.Model.Trim());
+            writer.WriteBoolean("truncate", true);
+            writer.WritePropertyName("input");
+            writer.WriteStartArray();
+            foreach (string item in request.Inputs)
+                writer.WriteStringValue(item ?? "");
+            writer.WriteEndArray();
+            if (request.NumCtx is int numCtx && numCtx >= 256)
+            {
+                writer.WritePropertyName("options");
+                writer.WriteStartObject();
+                writer.WriteNumber("num_ctx", Math.Clamp(numCtx, 256, 65536));
+                writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    private static List<float[]> ParseEmbeddingsResponse(string body)
+    {
+        using JsonDocument doc = JsonDocument.Parse(body);
+        JsonElement root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Expected JSON object in /api/embed response.");
+        if (!root.TryGetProperty("embeddings", out JsonElement arr) || arr.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Missing embeddings array in /api/embed response.");
+
+        var result = new List<float[]>();
+        foreach (JsonElement vecEl in arr.EnumerateArray())
+        {
+            if (vecEl.ValueKind != JsonValueKind.Array) continue;
+            var vec = new float[vecEl.GetArrayLength()];
+            int i = 0;
+            foreach (JsonElement numEl in vecEl.EnumerateArray())
+            {
+                vec[i++] = numEl.ValueKind == JsonValueKind.Number && numEl.TryGetDouble(out double d)
+                    ? (float)d
+                    : 0f;
+            }
+            result.Add(vec);
+        }
+        return result;
     }
 
     private static string BuildChatPayloadJson(AiChatRequest request, bool stream)

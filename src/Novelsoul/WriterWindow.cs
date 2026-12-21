@@ -86,6 +86,14 @@ public sealed class WriterWindow : Window
     public AiImagePromptWindow? ActiveAiImagePromptWindow => aiImagePromptWindow;
     private AiComicScriptWindow? aiComicScriptWindow;
     public AiComicScriptWindow? ActiveAiComicScriptWindow => aiComicScriptWindow;
+    private AiMapPlanWindow? aiMapPlanWindow;
+    public AiMapPlanWindow? ActiveAiMapPlanWindow => aiMapPlanWindow;
+    private AiAskBookWindow? aiAskBookWindow;
+    public AiAskBookWindow? ActiveAiAskBookWindow => aiAskBookWindow;
+    private AiConsistencyWindow? aiConsistencyWindow;
+    public AiConsistencyWindow? ActiveAiConsistencyWindow => aiConsistencyWindow;
+    private AiDatasetExportWindow? aiDatasetExportWindow;
+    public AiDatasetExportWindow? ActiveAiDatasetExportWindow => aiDatasetExportWindow;
     private ComboBox fontSizeBox = null!;
     private DockPanel selectionBar = null!;
     private Button selectionToMemoButton = null!, selectionLinkCharButton = null!, returnToSourceButton = null!;
@@ -96,7 +104,7 @@ public sealed class WriterWindow : Window
     private bool restoringEntryView, restoringWorkspace;
     private JumpReturnTarget? lastJumpReturn;
     private MenuItem deleteMenuItem = null!, shelfDeleteMenuItem = null!, trashMenuItem = null!, shelfTrashMenuItem = null!, oldDataMenuItem = null!;
-    private MenuItem aiImagePromptMenuItem = null!, aiComicScriptMenuItem = null!;
+    private MenuItem aiImagePromptMenuItem = null!, aiComicScriptMenuItem = null!, aiMapPlanMenuItem = null!, aiAskBookMenuItem = null!, aiConsistencyMenuItem = null!, aiDatasetExportMenuItem = null!;
     private MenuItem showcaseMenu = null!, showcaseBothItem = null!, showcaseZhItem = null!, showcaseJaItem = null!;
     private Func<Book, bool>? confirmDelete = null;
     private DeleteBookDialog? deleteDialog;
@@ -201,6 +209,10 @@ public sealed class WriterWindow : Window
         AddMenu(more, T("W.AiReviewMenu"), () => OpenAiReviewWindow(autoExtractCurrent: false));
         aiImagePromptMenuItem = AddMenu(more, T("W.AiImagePromptMenu"), () => OpenAiImagePromptWindow());
         aiComicScriptMenuItem = AddMenu(more, T("W.AiComicScriptMenu"), () => OpenAiComicScriptWindow());
+        aiMapPlanMenuItem = AddMenu(more, T("Ai22.Menu.MapPlan"), () => OpenAiMapPlanWindow());
+        aiAskBookMenuItem = AddMenu(more, T("Ai22.Menu.AskBook"), () => OpenAiAskBookWindow());
+        aiConsistencyMenuItem = AddMenu(more, T("Ai22.Menu.Consistency"), () => OpenAiConsistencyWindow());
+        aiDatasetExportMenuItem = AddMenu(more, T("Ai23.Menu.DatasetExport"), () => OpenAiDatasetExportWindow());
         AddMenu(more, T("W.Knowledge"), OpenKnowledge);
         oldDataMenuItem = AddMenu(more, T("W.OldData"), OpenOldData);
         AddMenu(more, T("W.EditMap"), OpenMapEditor);
@@ -555,6 +567,10 @@ public sealed class WriterWindow : Window
         aiPanel.ExtractCurrentChapterRequested = () => OpenAiReviewWindow(autoExtractCurrent: true);
         aiPanel.OpenImagePromptRequested = () => OpenAiImagePromptWindow();
         aiPanel.OpenComicScriptRequested = () => OpenAiComicScriptWindow();
+        aiPanel.OpenMapPlanRequested = () => OpenAiMapPlanWindow();
+        aiPanel.OpenAskBookRequested = () => OpenAiAskBookWindow();
+        aiPanel.OpenConsistencyRequested = () => OpenAiConsistencyWindow();
+        aiPanel.OpenDatasetExportRequested = () => OpenAiDatasetExportWindow();
         Grid.SetRow(aiPanel, 1); upper.Children.Add(aiPanel);
 
         mapHost = new Grid { ClipToBounds = true };
@@ -622,6 +638,10 @@ public sealed class WriterWindow : Window
                 CloseAiReviewWindowAndCancel();
                 CloseAiImagePromptWindowAndCancel();
                 CloseAiComicScriptWindowAndCancel();
+                CloseAiMapPlanWindowAndCancel();
+                CloseAiAskBookWindowAndCancel();
+                CloseAiConsistencyWindowAndCancel();
+                CloseAiDatasetExportWindowAndCancel();
                 CloseMemoTilesWithoutFlush();
                 CloseCodexWindowWithoutFlush();
                 return;
@@ -631,6 +651,10 @@ public sealed class WriterWindow : Window
             CloseAiReviewWindowAndCancel();
             CloseAiImagePromptWindowAndCancel();
             CloseAiComicScriptWindowAndCancel();
+            CloseAiMapPlanWindowAndCancel();
+            CloseAiAskBookWindowAndCancel();
+            CloseAiConsistencyWindowAndCancel();
+            CloseAiDatasetExportWindowAndCancel();
             CaptureCurrentEntryViewState();
             SaveWorkspaceStateNow();
             CloseMemoTilesWithoutFlush();
@@ -651,6 +675,10 @@ public sealed class WriterWindow : Window
             showcaseJaItem.Header = T("W.ShowcaseImportJa");
             aiImagePromptMenuItem.Header = T("W.AiImagePromptMenu");
             aiComicScriptMenuItem.Header = T("W.AiComicScriptMenu");
+            aiMapPlanMenuItem.Header = T("Ai22.Menu.MapPlan");
+            aiAskBookMenuItem.Header = T("Ai22.Menu.AskBook");
+            aiConsistencyMenuItem.Header = T("Ai22.Menu.Consistency");
+            aiDatasetExportMenuItem.Header = T("Ai23.Menu.DatasetExport");
             UpdateDeleteActions();
         });
         localizer.Capture(this);
@@ -1275,6 +1303,10 @@ public sealed class WriterWindow : Window
         CloseAiReviewWindowAndCancel();
         CloseAiImagePromptWindowAndCancel();
         CloseAiComicScriptWindowAndCancel();
+        CloseAiMapPlanWindowAndCancel();
+        CloseAiAskBookWindowAndCancel();
+        CloseAiConsistencyWindowAndCancel();
+        CloseAiDatasetExportWindowAndCancel();
         knowledgeWindow?.Close();
         knowledgeWindow = null;
         // A clean map editor belongs to the old book; close it before the rail switches books.
@@ -1380,12 +1412,14 @@ public sealed class WriterWindow : Window
             else
             {
                 pendingEntryRestore = null;
+                ResetEditorToTop();
             }
             if (!restoringWorkspace) ScheduleWorkspaceStateSave();
         }
         else
         {
             pendingEntryRestore = null;
+            ResetEditorToTop();
         }
 
         UpdateCount();
@@ -1808,6 +1842,216 @@ public sealed class WriterWindow : Window
         win.CloseAndCancel();
     }
 
+    public void OpenAiMapPlanWindow(MapEditorWindow? targetEditor = null)
+    {
+        if (currentBook is not { } book) { Notify(T("W.SelectBookFirst")); return; }
+        if (aiMapPlanWindow != null && aiMapPlanWindow.BookId == book.Id)
+        {
+            if (aiMapPlanWindow.WindowState == WindowState.Minimized) aiMapPlanWindow.WindowState = WindowState.Normal;
+            aiMapPlanWindow.Activate();
+            return;
+        }
+
+        CloseAiMapPlanWindowAndCancel();
+        MapEditorWindow? editorRef = targetEditor ?? mapEditor;
+        bool canSub = editorRef != null && editorRef.CanCreateSubMapFromSelected;
+        var window = new AiMapPlanWindow(
+            book,
+            aiPanel.Client,
+            () => aiPanel.CurrentSettings,
+            canCreateSubMap: canSub)
+        {
+            Owner = editorRef ?? (Window)this,
+            ApplyRequested = (generated, mode) =>
+            {
+                if (editorRef == null && mapEditor == null)
+                    OpenMapEditor();
+                MapEditorWindow? activeEditor = editorRef ?? mapEditor;
+                if (activeEditor != null)
+                    return activeEditor.ApplyAiGeneratedMap(generated, mode);
+
+                NovelMap? prevMap = book.Map;
+                book.Map = generated;
+                string? err = SaveMemoDraft();
+                if (err != null)
+                {
+                    book.Map = prevMap;
+                    Notify(err);
+                    return false;
+                }
+                UpdateRightRail();
+                return true;
+            }
+        };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(aiMapPlanWindow, window)) aiMapPlanWindow = null;
+        };
+        aiMapPlanWindow = window;
+        window.Show();
+        window.Activate();
+    }
+
+    public void OpenAiAskBookWindow()
+    {
+        if (currentBook is not { } book) { Notify(T("W.SelectBookFirst")); return; }
+        if (aiAskBookWindow != null && aiAskBookWindow.BookId == book.Id)
+        {
+            if (aiAskBookWindow.WindowState == WindowState.Minimized) aiAskBookWindow.WindowState = WindowState.Normal;
+            aiAskBookWindow.Activate();
+            return;
+        }
+
+        CloseAiAskBookWindowAndCancel();
+        string cacheDir = System.IO.Path.Combine(
+            System.IO.Path.GetDirectoryName(store.AiSettingsPath) ?? store.Root,
+            "RagCache");
+        var window = new AiAskBookWindow(
+            book,
+            aiPanel.Client,
+            () => aiPanel.CurrentSettings,
+            cacheDir)
+        {
+            Owner = this,
+            JumpToSourceRequested = hit =>
+            {
+                switch (hit.Chunk.SourceKind)
+                {
+                    case RagSourceKind.Chapter:
+                        JumpToSource(hit.Chunk.TargetId, hit.Chunk.Text, hit.Chunk.StartOffset, hit.Chunk.Length,
+                            new JumpReturnTarget(book.Id, JumpReturnKind.Memo, hit.Chunk.TargetId));
+                        break;
+                    case RagSourceKind.Character:
+                        OpenCharacterEditor(hit.Chunk.TargetId);
+                        break;
+                    case RagSourceKind.Codex:
+                        OpenCodexWindow(hit.Chunk.TargetId);
+                        break;
+                    case RagSourceKind.MapMarker:
+                        OpenMapEditor();
+                        break;
+                }
+            },
+            SaveAnswerToCodexRequested = (title, body) => SaveAiTextToCodex(book, title, body)
+        };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(aiAskBookWindow, window)) aiAskBookWindow = null;
+        };
+        aiAskBookWindow = window;
+        window.Show();
+        window.Activate();
+    }
+
+    public void OpenAiConsistencyWindow()
+    {
+        if (currentBook is not { } book) { Notify(T("W.SelectBookFirst")); return; }
+        if (aiConsistencyWindow != null && aiConsistencyWindow.BookId == book.Id)
+        {
+            if (aiConsistencyWindow.WindowState == WindowState.Minimized) aiConsistencyWindow.WindowState = WindowState.Normal;
+            aiConsistencyWindow.Activate();
+            return;
+        }
+
+        CloseAiConsistencyWindowAndCancel();
+        var window = new AiConsistencyWindow(
+            book,
+            currentEntry is { Kind: "章节" } ch ? ch : null,
+            aiPanel.Client,
+            () => aiPanel.CurrentSettings)
+        {
+            Owner = this,
+            JumpToChapterRequested = issue =>
+            {
+                JumpToSource(
+                    issue.EntryId,
+                    issue.ChapterQuote,
+                    issue.StartOffset,
+                    issue.Length,
+                    new JumpReturnTarget(book.Id, JumpReturnKind.Memo, issue.EntryId));
+            },
+            SaveReportToCodexRequested = (title, body) => SaveAiTextToCodex(book, title, body)
+        };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(aiConsistencyWindow, window)) aiConsistencyWindow = null;
+        };
+        aiConsistencyWindow = window;
+        window.Show();
+        window.Activate();
+    }
+
+    private bool SaveAiTextToCodex(Book book, string title, string body)
+    {
+        Memo memo = MemoModel.New(book, title, body, colorKey: null, source: null);
+        string? err = SaveMemoDraft();
+        if (err != null)
+        {
+            book.Memos?.Remove(memo);
+            Notify(err);
+            return false;
+        }
+        OnAiVisualMemoSaved(memo.Id);
+        return true;
+    }
+
+    public void OpenAiDatasetExportWindow()
+    {
+        if (currentBook is not { } book) return;
+        if (aiDatasetExportWindow != null && aiDatasetExportWindow.BookId == book.Id)
+        {
+            if (aiDatasetExportWindow.WindowState == WindowState.Minimized) aiDatasetExportWindow.WindowState = WindowState.Normal;
+            aiDatasetExportWindow.RefreshPreview();
+            aiDatasetExportWindow.Activate();
+            return;
+        }
+
+        CloseAiDatasetExportWindowAndCancel();
+        var window = new AiDatasetExportWindow(book, aiPanel.CurrentSettings)
+        {
+            Owner = this
+        };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(aiDatasetExportWindow, window)) aiDatasetExportWindow = null;
+        };
+        aiDatasetExportWindow = window;
+        window.Show();
+        window.Activate();
+    }
+
+    private void CloseAiMapPlanWindowAndCancel()
+    {
+        if (aiMapPlanWindow == null) return;
+        AiMapPlanWindow win = aiMapPlanWindow;
+        aiMapPlanWindow = null;
+        win.CloseAndCancel();
+    }
+
+    private void CloseAiAskBookWindowAndCancel()
+    {
+        if (aiAskBookWindow == null) return;
+        AiAskBookWindow win = aiAskBookWindow;
+        aiAskBookWindow = null;
+        win.CloseAndCancel();
+    }
+
+    private void CloseAiConsistencyWindowAndCancel()
+    {
+        if (aiConsistencyWindow == null) return;
+        AiConsistencyWindow win = aiConsistencyWindow;
+        aiConsistencyWindow = null;
+        win.CloseAndCancel();
+    }
+
+    private void CloseAiDatasetExportWindowAndCancel()
+    {
+        if (aiDatasetExportWindow == null) return;
+        AiDatasetExportWindow win = aiDatasetExportWindow;
+        aiDatasetExportWindow = null;
+        win.CloseAndCancel();
+    }
+
     private bool FlushAndCloseMemoTiles()
     {
         foreach (MemoTileWindow tile in memoTiles.ToArray())
@@ -1999,6 +2243,10 @@ public sealed class WriterWindow : Window
         CloseAiReviewWindowAndCancel();
         CloseAiImagePromptWindowAndCancel();
         CloseAiComicScriptWindowAndCancel();
+        CloseAiMapPlanWindowAndCancel();
+        CloseAiAskBookWindowAndCancel();
+        CloseAiConsistencyWindowAndCancel();
+        CloseAiDatasetExportWindowAndCancel();
         workspaceState.Books.Remove(book.Id);
         if (workspaceState.LastBookId == book.Id) workspaceState.LastBookId = null;
         ClearJumpReturn();
@@ -2028,6 +2276,10 @@ public sealed class WriterWindow : Window
         CloseAiReviewWindowAndCancel();
         CloseAiImagePromptWindowAndCancel();
         CloseAiComicScriptWindowAndCancel();
+        CloseAiMapPlanWindowAndCancel();
+        CloseAiAskBookWindowAndCancel();
+        CloseAiConsistencyWindowAndCancel();
+        CloseAiDatasetExportWindowAndCancel();
         aiPanel.SetBook(null);
         shelf.SelectedItem = null;
         chapters.ItemsSource = null;
@@ -2127,7 +2379,11 @@ public sealed class WriterWindow : Window
     {
         if (currentBook == null) { Notify(T("W.SelectBookFirst")); return; }
         if (mapEditor != null) { mapEditor.Activate(); return; }
-        var editor = new MapEditorWindow(currentBook, store, MapSaved, OpenKnowledgeCard, id => OpenCodexWindow(id)) { Owner = this };
+        var editor = new MapEditorWindow(currentBook, store, MapSaved, OpenKnowledgeCard, id => OpenCodexWindow(id))
+        {
+            Owner = this
+        };
+        editor.AiPlanRequested = () => OpenAiMapPlanWindow(editor);
         editor.Closed += (_, _) =>
         {
             if (ReferenceEquals(mapEditor, editor)) mapEditor = null;
@@ -2991,6 +3247,38 @@ public sealed class WriterWindow : Window
         ApplyPendingEntryViewState(clearPending: false);
         Dispatcher.BeginInvoke(new Action(() => ApplyPendingEntryViewState(clearPending: true)),
             DispatcherPriority.Loaded);
+    }
+
+    private void ResetEditorToTop()
+    {
+        void ApplyReset()
+        {
+            if (pendingEntryRestore != null) return;
+            restoringEntryView = true;
+            try
+            {
+                editor.CaretIndex = 0;
+                editor.ScrollToHome();
+                ScrollViewer? viewer = FindEditorScrollViewer();
+                if (viewer != null)
+                {
+                    editor.UpdateLayout();
+                    viewer.UpdateLayout();
+                    viewer.ScrollToVerticalOffset(0);
+                }
+            }
+            finally
+            {
+                restoringEntryView = false;
+            }
+        }
+
+        ApplyReset();
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (editor.SelectionLength > 0 || editor.CaretIndex > 0) return;
+            ApplyReset();
+        }), DispatcherPriority.Loaded);
     }
 
     private void ApplyPendingEntryViewState(bool clearPending = true)

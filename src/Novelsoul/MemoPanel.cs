@@ -83,6 +83,7 @@ public sealed class MemoPanel : Grid
     private readonly Button clearSearchButton = new();
     private readonly Border filterRow = new();
     private readonly ListBox list = new();
+    private readonly GridSplitter editorSplitter = new();
     private readonly Border editorFrame = new();
     private readonly Grid editor = new();
     private readonly TextBox titleBox = new();
@@ -129,8 +130,9 @@ public sealed class MemoPanel : Grid
         deleteDefaultForeground = deleteButton.Foreground;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 56 });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.25, GridUnitType.Star), MinHeight = 160 });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.2, GridUnitType.Star), MinHeight = 50 });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(6) });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 152 });
 
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 6) };
         deletedButton.Padding = new Thickness(7, 3, 7, 3);
@@ -365,7 +367,27 @@ public sealed class MemoPanel : Grid
         SetRow(legacyHint, 5);
         editor.Children.Add(legacyHint);
 
-        SetRow(editorFrame, 3);
+        editorSplitter.ResizeDirection = GridResizeDirection.Rows;
+        editorSplitter.ResizeBehavior = GridResizeBehavior.PreviousAndNext;
+        editorSplitter.HorizontalAlignment = HorizontalAlignment.Stretch;
+        editorSplitter.VerticalAlignment = VerticalAlignment.Center;
+        editorSplitter.Height = 6;
+        editorSplitter.Background = Brushes.Transparent;
+        editorSplitter.Cursor = Cursors.SizeNS;
+        editorSplitter.ShowsPreview = false;
+        editorSplitter.Template = (ControlTemplate)XamlReader.Parse("""
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="GridSplitter">
+              <Border Background="Transparent" Height="6">
+                <Border Height="2" Width="36" CornerRadius="1" Background="#D0D5CB"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+            """);
+        AutomationProperties.SetName(editorSplitter, "调节便签列表与编辑区高度");
+        SetRow(editorSplitter, 3);
+        Children.Add(editorSplitter);
+
+        SetRow(editorFrame, 4);
         Children.Add(editorFrame);
 
         debounce.Tick += (_, _) =>
@@ -1020,6 +1042,7 @@ public sealed class MemoPanel : Grid
         search.ToolTip = T("Memo.SearchHint");
         searchHint.Text = T("Memo.SearchHint");
         AutomationProperties.SetName(list, T("Memo.Tab"));
+        AutomationProperties.SetName(editorSplitter, T("Memo.SplitterAutomation"));
         ApplyHeader();
         titleBox.ToolTip = T("Memo.TitleHint");
         bodyBox.ToolTip = T("Memo.BodyHint");

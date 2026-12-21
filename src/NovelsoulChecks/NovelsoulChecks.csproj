@@ -22,14 +22,21 @@
     <Compile Include="../Novelsoul/Strings.Task20.cs" Link="Strings.Task20.cs"/>
     <Compile Include="../Novelsoul/Strings.Task20_5.cs" Link="Strings.Task20_5.cs"/>
     <Compile Include="../Novelsoul/Strings.Task21.cs" Link="Strings.Task21.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task22.cs" Link="Strings.Task22.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task23.cs" Link="Strings.Task23.cs"/>
     <Compile Include="../Novelsoul/BuiltInShowcaseBooks.cs" Link="BuiltInShowcaseBooks.cs"/>
     <Compile Include="../Novelsoul/TxtBookImporter.cs" Link="TxtBookImporter.cs"/>
     <Compile Include="../Novelsoul/AiSettings.cs" Link="AiSettings.cs"/>
+    <Compile Include="../Novelsoul/AiSkillRegistry.cs" Link="AiSkillRegistry.cs"/>
+    <Compile Include="../Novelsoul/AiDatasetExporter.cs" Link="AiDatasetExporter.cs"/>
     <Compile Include="../Novelsoul/OllamaClient.cs" Link="OllamaClient.cs"/>
     <Compile Include="../Novelsoul/AiContextBuilder.cs" Link="AiContextBuilder.cs"/>
     <Compile Include="../Novelsoul/AiLoreExtractor.cs" Link="AiLoreExtractor.cs"/>
     <Compile Include="../Novelsoul/AiImagePromptGenerator.cs" Link="AiImagePromptGenerator.cs"/>
     <Compile Include="../Novelsoul/AiComicScriptGenerator.cs" Link="AiComicScriptGenerator.cs"/>
+    <Compile Include="../Novelsoul/AiMapPlanner.cs" Link="AiMapPlanner.cs"/>
+    <Compile Include="../Novelsoul/BookRagIndex.cs" Link="BookRagIndex.cs"/>
+    <Compile Include="../Novelsoul/AiConsistencyChecker.cs" Link="AiConsistencyChecker.cs"/>
     <Compile Include="../Novelsoul/MemoModel.cs" Link="MemoModel.cs"/>
     <Compile Include="../Novelsoul/CodexModel.cs" Link="CodexModel.cs"/>
     <Compile Include="../Novelsoul/CharacterModel.cs" Link="CharacterModel.cs"/>

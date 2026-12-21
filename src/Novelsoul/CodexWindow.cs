@@ -82,6 +82,8 @@ public sealed class CodexWindow : Window
     private readonly List<(string? Key, Border Ring, Ellipse Dot)> editorSwatches = new();
     private readonly Button pinBtn;
     private readonly Button floatBtn;
+    private readonly Button copyTextBtn;
+    private readonly Button exportTxtBtn;
     private readonly Button jumpSourceBtn;
     private readonly Button deleteBtn;
     private readonly Button retryBtn;
@@ -385,13 +387,15 @@ public sealed class CodexWindow : Window
 
         pinBtn = MakeCompactBtn("", TogglePinCurrent);
         floatBtn = MakeCompactBtn("", OpenTileCurrent);
+        copyTextBtn = MakeCompactBtn("", CopyCurrentMemoText);
+        exportTxtBtn = MakeCompactBtn("", ExportCurrentMemoTxt);
         jumpSourceBtn = MakeCompactBtn("", JumpSourceCurrent);
         jumpSourceBtn.Visibility = Visibility.Collapsed;
         deleteBtn = MakeCompactBtn("", DeleteOrRestoreCurrent);
         deleteBtn.Foreground = CharacterUi.Danger;
         retryBtn = MakeCompactBtn("", () => FlushNow());
         retryBtn.Visibility = Visibility.Collapsed;
-        foreach (Button btn in new[] { pinBtn, floatBtn, jumpSourceBtn, deleteBtn, retryBtn })
+        foreach (Button btn in new[] { pinBtn, floatBtn, copyTextBtn, exportTxtBtn, jumpSourceBtn, deleteBtn, retryBtn })
             detailTools.Children.Add(btn);
         Grid.SetRow(detailTools, 1);
         memoDetailRoot.Children.Add(detailTools);
@@ -419,6 +423,12 @@ public sealed class CodexWindow : Window
         diagramEditor.StructureChanged += OnStructureChanged;
         timelineEditor.StructureChanged += OnStructureChanged;
         statTableEditor.StructureChanged += OnStructureChanged;
+        statTableEditor.TitleProvider = () => detailTitleBox.Text;
+        statTableEditor.StatusFeedback = msg =>
+        {
+            statusText.Foreground = CharacterUi.AccentText;
+            statusText.Text = msg;
+        };
 
         editorHost.Children.Add(textEditorHost);
         editorHost.Children.Add(treeEditor);
@@ -544,6 +554,8 @@ public sealed class CodexWindow : Window
     public ComboBox DetailFolderBox => detailFolderBox;
     public Button PinButton => pinBtn;
     public Button FloatButton => floatBtn;
+    public Button CopyTextButton => copyTextBtn;
+    public Button ExportTxtButton => exportTxtBtn;
     public Button JumpSourceButton => jumpSourceBtn;
     public WrapPanel MapLinksBar => mapLinksBar;
     public Button? FirstMapJumpButton => mapLinksBar.Children.OfType<Button>().FirstOrDefault();
@@ -741,6 +753,8 @@ public sealed class CodexWindow : Window
         openGraphFromListBtn.Content = Localization.T("Char.Graph");
         folderCaption.Text = Localization.T("Codex.Folder.BelongsTo");
         floatBtn.Content = Localization.T("Memo.Float");
+        copyTextBtn.Content = Localization.T("Codex.Action.CopyText");
+        exportTxtBtn.Content = Localization.T("Codex.Action.ExportTxt");
         jumpSourceBtn.Content = Localization.T("Memo.JumpSource");
         retryBtn.Content = Localization.T("Memo.Retry");
         emptyDetailText.Text = Localization.T("Codex.SelectPrompt");
@@ -1224,6 +1238,8 @@ public sealed class CodexWindow : Window
             pinBtn.Visibility = editable && !legacy ? Visibility.Visible : Visibility.Collapsed;
             pinBtn.Content = Localization.T(row.Pinned ? "Memo.Unpin" : "Memo.Pin");
             floatBtn.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+            copyTextBtn.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
+            exportTxtBtn.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
             jumpSourceBtn.Visibility = editable && row.Source != null ? Visibility.Visible : Visibility.Collapsed;
             RefreshMapLinksBar(id, editable);
             deleteBtn.Content = Localization.T(trash ? "Memo.Restore" : "Memo.Delete");
@@ -1558,6 +1574,47 @@ public sealed class CodexWindow : Window
         if (source == null) return;
         if (!FlushNow() && dirty) return;
         JumpToSourceRequested?.Invoke(id, source);
+    }
+
+    private void CopyCurrentMemoText()
+    {
+        if (currentMemoId is not { } id) return;
+        if (dirty) FlushNow();
+        Memo? live = MemoModel.Find(book, id);
+        string text = CodexExport.FormatMemoAsPlainText(live);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            statusText.Foreground = CharacterUi.Muted;
+            statusText.Text = Localization.T("Codex.Export.Empty");
+            return;
+        }
+        try { Clipboard.SetText(text); } catch { }
+        statusText.Foreground = CharacterUi.AccentText;
+        statusText.Text = Localization.T("Codex.Export.Copied");
+    }
+
+    private void ExportCurrentMemoTxt()
+    {
+        if (currentMemoId is not { } id) return;
+        if (dirty) FlushNow();
+        Memo? live = MemoModel.Find(book, id);
+        string text = CodexExport.FormatMemoAsPlainText(live);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            statusText.Foreground = CharacterUi.Muted;
+            statusText.Text = Localization.T("Codex.Export.Empty");
+            return;
+        }
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Text (*.txt)|*.txt",
+            DefaultExt = ".txt",
+            FileName = CodexExport.SanitizeFileName(live?.Title, "codex-entry") + ".txt"
+        };
+        if (dlg.ShowDialog() != true) return;
+        CodexExport.WriteUtf8BomFile(dlg.FileName, text);
+        statusText.Foreground = CharacterUi.AccentText;
+        statusText.Text = Localization.T("Codex.Export.Saved", System.IO.Path.GetFileName(dlg.FileName));
     }
 
     private void RefreshMapLinksBar(Guid memoId, bool editable)

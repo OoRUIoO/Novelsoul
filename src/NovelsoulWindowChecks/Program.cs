@@ -104,6 +104,10 @@ internal static partial class Program
                 if (window is AiReviewWindow review) review.CloseAndCancel();
                 if (window is AiImagePromptWindow imgWin) imgWin.CloseAndCancel();
                 if (window is AiComicScriptWindow comicWin) comicWin.CloseAndCancel();
+                if (window is AiMapPlanWindow mapPlanWin) mapPlanWin.CloseAndCancel();
+                if (window is AiAskBookWindow askBookWin) askBookWin.CloseAndCancel();
+                if (window is AiConsistencyWindow consWin) consWin.CloseAndCancel();
+                if (window is AiDatasetExportWindow expWin) expWin.CloseAndCancel();
                 if (window is CharacterWindow character)
                     typeof(CharacterWindow).GetField("dirty", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .SetValue(character, false);

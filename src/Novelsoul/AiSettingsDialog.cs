@@ -36,6 +36,9 @@ public sealed class AiSettingsDialog : Window
 
     private readonly TextBlock modelLabel = new() { FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
     private readonly ComboBox modelCombo = new() { IsEditable = true, Padding = new Thickness(6, 4, 6, 4) };
+    private readonly TextBlock embedModelLabel = new() { FontWeight = FontWeights.SemiBold, FontSize = 12.5, Margin = new Thickness(0, 10, 0, 4) };
+    private readonly TextBox embedModelBox = new() { Padding = new Thickness(6, 4, 6, 4) };
+    private readonly TextBlock embedModelHint = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
     private readonly TextBlock pullHintLabel = new() { FontSize = 11.5, Margin = new Thickness(0, 6, 0, 3) };
     private readonly TextBox pullCommandBox = new() { IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(6, 4, 6, 4) };
     private readonly Button copyPullCommandButton = new() { Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(6, 0, 0, 0) };
@@ -45,17 +48,20 @@ public sealed class AiSettingsDialog : Window
     private readonly TextBlock temperatureValueText = new() { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
 
     private readonly TextBlock errorText = new() { Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x35, 0x2B)), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Button exportDatasetButton = new() { Padding = new Thickness(12, 6, 12, 6) };
     private readonly Button saveButton = new() { Padding = new Thickness(14, 6, 14, 6), IsDefault = true };
     private readonly Button cancelButton = new() { Padding = new Thickness(12, 6, 12, 6), IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
 
+    private readonly Action? openDatasetExport;
     private AiHardwareReport? lastHardwareReport;
     private bool loadingControls;
     private CancellationTokenSource? probeCts;
 
-    public AiSettingsDialog(AiSettings currentSettings, OllamaClient client, string settingsPath)
+    public AiSettingsDialog(AiSettings currentSettings, OllamaClient client, string settingsPath, Action? openDatasetExport = null)
     {
         this.client = client;
         this.settingsPath = settingsPath;
+        this.openDatasetExport = openDatasetExport;
         draft = currentSettings.Clone();
         AiSettingsRules.Normalize(draft);
 
@@ -137,6 +143,12 @@ public sealed class AiSettingsDialog : Window
         pullRow.Children.Add(pullCommandBox);
         contentStack.Children.Add(pullRow);
 
+        // Optional Embedding Model for Ask-Book RAG
+        contentStack.Children.Add(embedModelLabel);
+        contentStack.Children.Add(embedModelBox);
+        embedModelHint.Foreground = Theme("Muted");
+        contentStack.Children.Add(embedModelHint);
+
         // Temperature
         contentStack.Children.Add(temperatureLabel);
         var tempRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -151,16 +163,22 @@ public sealed class AiSettingsDialog : Window
         contentStack.Children.Add(errorText);
 
         // Footer
-        var footer = new StackPanel
+        var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 14, 0, 0) };
+        exportDatasetButton.Click += (_, _) => openDatasetExport?.Invoke();
+        exportDatasetButton.Visibility = openDatasetExport != null ? Visibility.Visible : Visibility.Collapsed;
+        DockPanel.SetDock(exportDatasetButton, Dock.Left);
+        footer.Children.Add(exportDatasetButton);
+
+        var rightButtons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 14, 0, 0)
+            HorizontalAlignment = HorizontalAlignment.Right
         };
         saveButton.Click += (_, _) => SaveAndClose();
         cancelButton.Click += (_, _) => CloseWithResult(false);
-        footer.Children.Add(saveButton);
-        footer.Children.Add(cancelButton);
+        rightButtons.Children.Add(saveButton);
+        rightButtons.Children.Add(cancelButton);
+        footer.Children.Add(rightButtons);
         Grid.SetRow(footer, 1);
         root.Children.Add(footer);
 
@@ -200,6 +218,7 @@ public sealed class AiSettingsDialog : Window
     public Button CopyPullCommandButton => copyPullCommandButton;
     public Slider TemperatureSlider => temperatureSlider;
     public TextBlock ErrorText => errorText;
+    public Button ExportDatasetButton => exportDatasetButton;
     public Button SaveButton => saveButton;
     public Button CancelButton => cancelButton;
 
@@ -314,6 +333,7 @@ public sealed class AiSettingsDialog : Window
         saved.AllowLanEndpoint = allowLan;
         saved.Tier = tier;
         saved.Model = model;
+        saved.EmbeddingModel = (embedModelBox.Text ?? "").Trim();
         saved.Temperature = Math.Round(temperatureSlider.Value, 2);
         saved.HardwareDetectedOnce = true;
 
@@ -348,6 +368,7 @@ public sealed class AiSettingsDialog : Window
             temperatureValueText.Text = temperatureSlider.Value.ToString("0.0", CultureInfo.InvariantCulture);
             RefreshModelChoices();
             modelCombo.Text = draft.Model;
+            embedModelBox.Text = draft.EmbeddingModel ?? AiSettings.DefaultEmbeddingModel;
             UpdatePullCommand();
         }
         finally
@@ -419,9 +440,12 @@ public sealed class AiSettingsDialog : Window
         allowLanCheck.Content = T("Ai.Cfg.AllowLan");
         testConnectionButton.Content = T("Ai.Cfg.TestConn");
         modelLabel.Text = T("Ai.Cfg.ModelLabel");
+        embedModelLabel.Text = T("Ai22.Cfg.EmbedModelLabel");
+        embedModelHint.Text = T("Ai22.Cfg.EmbedModelHint");
         pullHintLabel.Text = T("Ai.Cfg.PullHintLabel");
         copyPullCommandButton.Content = T("Ai.Cfg.CopyCmd");
         temperatureLabel.Text = T("Ai.Cfg.TemperatureLabel");
+        exportDatasetButton.Content = T("Ai23.Settings.ExportDatasetBtn");
         saveButton.Content = T("Ai.Cfg.Save");
         cancelButton.Content = T("W.Cancel");
 

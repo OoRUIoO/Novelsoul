@@ -43,7 +43,7 @@ public sealed class MapEditorWindow : Window
     private readonly Button rectangleButton = new(), lineButton = new(), eyedropperButton = new(), selectButton = new();
     private readonly Button brushShapeButton = new(), rightClickModeButton = new();
     private readonly Button undoButton = new(), redoButton = new(), deleteTerrainButton = new(), replaceButton = new();
-    private readonly Button templatesButton = new(), saveTemplateButton = new(), resizeButton = new(), exportPngButton = new();
+    private readonly Button templatesButton = new(), saveTemplateButton = new(), resizeButton = new(), exportPngButton = new(), aiPlanButton = new();
     private readonly Button zoomOutButton = new(), zoomInButton = new(), fitViewButton = new();
     private readonly TextBlock zoomLabel = new(), panHint = new();
     private readonly CheckBox gridButton = new();
@@ -86,6 +86,11 @@ public sealed class MapEditorWindow : Window
     internal Func<bool>? ConfirmDiscard { get; set; }
     internal Func<bool>? ConfirmApplyTemplate { get; set; }
     internal Func<MapMarker, int, SubMapCreateSpec?>? CreateSubMapPrompt { get; set; }
+    internal Action? AiPlanRequested { get; set; }
+    internal Button AiPlanButton => aiPlanButton;
+    internal bool CanCreateSubMapFromSelected =>
+        selected != null && ActiveDepth < NovelMap.MaxHierarchyDepth &&
+        (selected.ChildMapId == null || rootDraft.FindSubMap(selected.ChildMapId.Value) == null);
     internal Func<string, bool>? ConfirmRemoveSubMap { get; set; }
     internal Func<string, bool>? ConfirmDeleteMarker { get; set; }
 
@@ -177,10 +182,12 @@ public sealed class MapEditorWindow : Window
         StyleHeaderTool(saveTemplateButton, T("M.Tpl.SaveAs"), OpenSaveTemplateDialog);
         StyleHeaderTool(resizeButton, T("M.ResizeCanvas"), OpenResizeDialog);
         StyleHeaderTool(exportPngButton, T("M.ExportPng"), ExportPngDialog);
+        StyleHeaderTool(aiPlanButton, T("Ai22.Panel.MapPlan"), () => AiPlanRequested?.Invoke());
         headerActions.Children.Add(templatesButton);
         headerActions.Children.Add(saveTemplateButton);
         headerActions.Children.Add(resizeButton);
         headerActions.Children.Add(exportPngButton);
+        headerActions.Children.Add(aiPlanButton);
 
         root.Children.Add(header);
 
@@ -2057,6 +2064,56 @@ public sealed class MapEditorWindow : Window
         UpdateHistoryButtons();
         UpdateTerrainInfo();
         statusText.Text = T("M.Tpl.Applied", template.Name);
+        return true;
+    }
+
+    internal bool ApplyAiGeneratedMap(NovelMap generated, AiMapApplyMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        surface.FinishPendingStroke();
+
+        if (mode == AiMapApplyMode.CreateSubMap)
+        {
+            if (!CanCreateSubMapFromSelected || selected == null)
+            {
+                statusText.Text = T("Ai22.Map.NoParentMarker");
+                return false;
+            }
+            var created = rootDraft.CreateSubMap(activeMapId, selected, generated, selected.Name);
+            if (created.Map.Terrain != null) mapsWithTouchedTerrain.Add(created.Id);
+            changed = true;
+            terrainTouched = true;
+            NavigateToMap(created.Id);
+            statusText.Text = T("M.SubMap.Created", selected.Name, created.Depth);
+            return true;
+        }
+
+        var before = draft.Clone();
+        foreach (var oldMarker in draft.Markers.ToList())
+        {
+            if (oldMarker.ChildMapId is { } cid) RemoveSubTreeAndHistories(cid);
+        }
+        draft.Terrain = generated.Terrain?.Clone();
+        draft.Markers = generated.Markers.Select(m => m.Clone()).ToList();
+        surface.History.CommitMapSnapshot(before, draft);
+
+        changed = true;
+        if (draft.Terrain != null)
+        {
+            terrainTouched = true;
+            mapsWithTouchedTerrain.Add(activeMapId);
+        }
+        surface.Map = draft;
+        surface.RefreshTerrainCache();
+        SelectTerrain(draft.Terrain?.Definitions.FirstOrDefault()?.Id);
+        SelectMarker(draft.Markers.FirstOrDefault());
+        UpdateHistoryButtons();
+        UpdateTerrainInfo();
+        statusText.Text = T("Ai22.Map.ReadySummary",
+            draft.Terrain?.Width ?? 0,
+            draft.Terrain?.Height ?? 0,
+            draft.Markers.Count,
+            0);
         return true;
     }
 

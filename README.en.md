@@ -78,6 +78,8 @@ Runs entirely on your machine via [Ollama](https://ollama.com/) with strict per-
 - **Plot Discussion Presets**: Built-in presets for Plot Brainstorming, Character Consistency, Foreshadowing, and Naming — archive any reply into any Codex folder in one click.
 - **Character & Scene Image Prompt Generator**: Generate bilingual prompts (SD / ComfyUI / Midjourney `--ar`), negative prompts, and character consistency anchors from character profiles, 3-level map markers, codex cards, or selected prose (6 art styles × 6 aspect ratios).
 - **AI Comic Storyboard Workbench**: Break chapters or excerpts into 9-column professional storyboards (shot #, scale, camera/transition, visual description, character action/expression, dialogue, narration, SFX/BGM, duration) with card/table views, per-shot image prompt generation, Codex saving, and `.txt` / `.csv` export.
+- **AI Map Planner, Ask-Book (RAG) & Consistency Checker**: Procedural terrain generator paired with spatial planning JSON; local Ask-Book RAG combining Bigram BM25 with optional embeddings and clickable source citations; chapter/full-book consistency contradiction checks with exact offset jumps.
+- **Standardized AI Skills & Single-Book Dataset Export**: 6 standardized `Skills/<id>/SKILL.md` definitions loaded via zero-dependency `AiSkillRegistry`, plus single-book ShareGPT / Alpaca JSONL export and Ollama `Modelfile` generation for external Unsloth / LLaMA-Factory fine-tuning.
 
 ---
 
@@ -121,7 +123,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-Current verified baseline: `NovelsoulChecks` **450 PASS / 0 FAIL**, `NovelsoulWindowChecks` **408 PASS / 0 FAIL**.
+Current verified baseline: `NovelsoulChecks` **491 PASS / 0 FAIL**, `NovelsoulWindowChecks` **429 PASS / 0 FAIL**.
 
 ---
 
@@ -134,6 +136,8 @@ Novelsoul draws workflow and UX inspiration from these open-source projects (des
 - [Nodify](https://github.com/miroiu/nodify) — Node graph interaction inspiration
 - [Achilng/floral-notepaper](https://github.com/Achilng/floral-notepaper) — Always-on-top sticky tile and quick-capture note UX inspiration
 - [Ollama](https://github.com/ollama/ollama) — Local LLM streaming and structured-output API protocol
+- [instructor](https://github.com/567-labs/instructor) / [SillyTavern](https://github.com/SillyTavern/SillyTavern) / [graphiti](https://github.com/getzep/graphiti) — Validation-retry loop, keyword context budget, and temporal fact baseline design inspiration
+- [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) / [Unsloth](https://github.com/unslothai/unsloth) — ShareGPT / Alpaca JSONL dataset format alignment
 
 ---
 

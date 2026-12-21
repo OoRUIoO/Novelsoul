@@ -35,6 +35,8 @@ internal static partial class Strings
         all.AddRange(Task20Entries());
         all.AddRange(Task20_5Entries());
         all.AddRange(Task21Entries());
+        all.AddRange(Task22Entries());
+        all.AddRange(Task23Entries());
         var byKey = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var byChinese = new Dictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var entry in all)

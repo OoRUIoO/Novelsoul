@@ -210,7 +210,7 @@ public sealed class AiBookLoreSession
         {
             if (item.BookId == Guid.Empty) item.BookId = BookId;
             if (item.BookId != BookId) continue;
-            if (IsDuplicatePending(item)) continue;
+            if (TryMergeIntoPending(item)) continue;
             Suggestions.Add(item);
             added++;
         }
@@ -229,34 +229,176 @@ public sealed class AiBookLoreSession
         }
     }
 
-    private bool IsDuplicatePending(AiLoreSuggestion candidate)
+    private bool TryMergeIntoPending(AiLoreSuggestion candidate)
     {
         foreach (AiLoreSuggestion existing in Suggestions)
         {
-            if (existing.Status != AiSuggestionStatus.Pending || existing.Kind != candidate.Kind) continue;
-            if (existing.ChapterId != candidate.ChapterId) continue;
+            if (existing.Status != AiSuggestionStatus.Pending) continue;
+
+            if (existing.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate &&
+                candidate.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate)
+            {
+                if (AiLoreEntityResolver.AreSameCharacter(
+                    existing.CharacterName, existing.Alias,
+                    candidate.CharacterName, candidate.Alias))
+                {
+                    AiLoreExtractor.MergeCharacterSuggestion(existing, candidate);
+                    return true;
+                }
+                continue;
+            }
+
+            if (existing.Kind != candidate.Kind) continue;
 
             switch (candidate.Kind)
             {
-                case AiSuggestionKind.NewCharacter:
-                case AiSuggestionKind.CharacterUpdate:
-                    if (string.Equals(existing.CharacterName, candidate.CharacterName, StringComparison.OrdinalIgnoreCase))
-                        return true;
-                    break;
                 case AiSuggestionKind.NewRelation:
                     if (string.Equals(existing.SourceName, candidate.SourceName, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(existing.TargetName, candidate.TargetName, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(existing.RelationName, candidate.RelationName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.RelationNote = AiLoreExtractor.AppendUniqueLine(existing.RelationNote, candidate.RelationNote);
                         return true;
+                    }
                     break;
                 case AiSuggestionKind.CodexEntry:
                     if (string.Equals(existing.CodexTitle, candidate.CodexTitle, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(existing.RecommendedFolderKey, candidate.RecommendedFolderKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.CodexContent = AiLoreExtractor.AppendUniqueLine(existing.CodexContent, candidate.CodexContent);
                         return true;
+                    }
                     break;
             }
         }
         return false;
+    }
+}
+
+/// <summary>
+/// Pure C# character entity resolution, honorific suffix stripping, and generic bystander filtering
+/// so web-novel titles/nicknames (e.g., "冰茶" and "冰茶MM") merge into one canonical character.
+/// </summary>
+public static class AiLoreEntityResolver
+{
+    private static readonly string[] HonorificSuffixes =
+    {
+        "小姐姐", "小哥哥", "副会长", "老先生", "大小姐", "二小姐", "大少爷", "二少爷", "大公子",
+        "MM", "mm", "GG", "gg",
+        "前辈", "师兄", "师姐", "师弟", "师妹", "师父", "师傅", "长老", "大人",
+        "队长", "会长", "团长", "经理", "主任", "老板", "公子", "小姐", "先生", "女士",
+        "姑娘", "大姐", "大哥", "小哥", "大叔", "丫头", "同学", "老师",
+        "哥", "姐", "弟", "妹", "叔", "姨", "爷", "奶", "兄", "总", "少"
+    };
+
+    private static readonly HashSet<string> GenericNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "我", "你", "他", "她", "它", "我们", "你们", "他们", "她们", "众人", "大家", "所有人", "人们",
+        "两人", "三人", "几人", "自己", "某人", "男人", "女人", "男子", "女子", "少女", "少年",
+        "青年", "中年人", "老者", "老人", "老头", "老太太", "大汉", "壮汉", "小孩", "孩子",
+        "男孩", "女孩", "黑衣人", "蒙面人", "路人", "路人甲", "路人乙", "旁人", "围观者",
+        "老板", "掌柜", "店小二", "服务员", "保安", "医生", "护士", "警察", "司机", "老师",
+        "学生", "同学", "舍友", "室友", "同事", "邻居", "朋友", "敌人", "对手", "玩家",
+        "玩家甲", "玩家乙", "群众", "NPC", "系统", "旁白", "声音", "神秘人", "未知"
+    };
+
+    private static readonly char[] SentencePunctuation = { '。', '，', '、', '？', '！', '“', '”', '"', '\'', '?', '!', '.', ',', ':', '：', '；' };
+    private static readonly Regex TrailingParenRegex = new(@"\s*[（(][^）)]{1,12}[）)]\s*$", RegexOptions.Compiled);
+
+    public static bool IsGenericNonCharacterName(string? name)
+    {
+        string trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0 || trimmed.Length > 16) return true;
+        if (trimmed.IndexOfAny(SentencePunctuation) >= 0) return true;
+        if (trimmed.All(char.IsDigit)) return true;
+        if (GenericNames.Contains(trimmed)) return true;
+
+        string stripped = TrailingParenRegex.Replace(trimmed, "").Trim();
+        if (stripped.Length == 0 || GenericNames.Contains(stripped)) return true;
+        return false;
+    }
+
+    public static string ExtractCanonicalBaseName(string? name)
+    {
+        string current = (name ?? string.Empty).Trim();
+        if (current.Length == 0) return string.Empty;
+
+        current = TrailingParenRegex.Replace(current, "").Trim();
+        if (current.Length <= 2) return current;
+
+        foreach (string suffix in HonorificSuffixes)
+        {
+            StringComparison cmp = suffix.All(c => c <= 127)
+                ? StringComparison.Ordinal
+                : StringComparison.OrdinalIgnoreCase;
+            if (current.EndsWith(suffix, cmp) && current.Length - suffix.Length >= 2)
+            {
+                string candidate = current[..^suffix.Length].Trim();
+                if (candidate.Length >= 2)
+                    return candidate;
+            }
+        }
+        return current;
+    }
+
+    public static List<string> ParseAliases(string? aliasCsv)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(aliasCsv)) return result;
+        foreach (string part in aliasCsv.Split(new[] { ',', '，', '、', ';', '；', '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string trimmed = part.Trim();
+            if (trimmed.Length > 0 && !result.Any(r => string.Equals(r, trimmed, StringComparison.OrdinalIgnoreCase)))
+                result.Add(trimmed);
+        }
+        return result;
+    }
+
+    public static bool AreSameCharacter(string? nameA, string? aliasA, string? nameB, string? aliasB)
+    {
+        string a = (nameA ?? string.Empty).Trim();
+        string b = (nameB ?? string.Empty).Trim();
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+
+        string baseA = ExtractCanonicalBaseName(a);
+        string baseB = ExtractCanonicalBaseName(b);
+        if (baseA.Length >= 2 && baseB.Length >= 2 && string.Equals(baseA, baseB, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (baseB.Length >= 2 && string.Equals(a, baseB, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (baseA.Length >= 2 && string.Equals(b, baseA, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        List<string> aliasesA = ParseAliases(aliasA);
+        List<string> aliasesB = ParseAliases(aliasB);
+
+        if (aliasesA.Any(x => string.Equals(x, b, StringComparison.OrdinalIgnoreCase) ||
+                              (baseB.Length >= 2 && string.Equals(x, baseB, StringComparison.OrdinalIgnoreCase))))
+            return true;
+
+        if (aliasesB.Any(x => string.Equals(x, a, StringComparison.OrdinalIgnoreCase) ||
+                              (baseA.Length >= 2 && string.Equals(x, baseA, StringComparison.OrdinalIgnoreCase))))
+            return true;
+
+        return false;
+    }
+
+    public static string PickPreferredCanonicalName(string nameA, string nameB)
+    {
+        string a = (nameA ?? string.Empty).Trim();
+        string b = (nameB ?? string.Empty).Trim();
+        if (a.Length == 0) return b;
+        if (b.Length == 0) return a;
+
+        string baseA = ExtractCanonicalBaseName(a);
+        string baseB = ExtractCanonicalBaseName(b);
+        bool aIsPure = string.Equals(a, baseA, StringComparison.OrdinalIgnoreCase);
+        bool bIsPure = string.Equals(b, baseB, StringComparison.OrdinalIgnoreCase);
+
+        if (aIsPure && !bIsPure) return a;
+        if (bIsPure && !aIsPure) return b;
+        return a.Length <= b.Length ? a : b;
     }
 }
 
@@ -414,7 +556,7 @@ public sealed class AiBatchExtractionJob
                     onProgress);
 
                 AiChapterExtractionResult result = await AiLoreExtractor
-                    .ExtractChapterAsync(client, settings, book, chapter, localCts.Token)
+                    .ExtractChapterAsync(client, settings, book, chapter, localCts.Token, session.Suggestions)
                     .ConfigureAwait(false);
 
                 if (result.Success)
@@ -699,29 +841,42 @@ public static class AiLoreExtractor
         string segmentText,
         int segmentIndex,
         int totalSegments,
-        AiHardwareTier tier)
+        AiHardwareTier tier,
+        IReadOnlyList<AiLoreSuggestion>? pendingSuggestions = null)
     {
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.LoreExtract);
         var sys = new StringBuilder();
-        sys.AppendLine("你是《书魂》（Novelsoul）本地小说资料整理助手。");
-        sys.AppendLine("任务：从当前章节片段中提取结构化设定建议（新角色、已有角色的增量特征补充、新人物关系、新设定集条目），严格按 JSON Schema 输出合法 JSON。");
-        sys.AppendLine("规则：");
-        sys.AppendLine("1. 严禁编造原文未出现的内容，严禁改写原文；每条建议必须给出原文摘录 excerpt（尽量直接截取原文中的短句）。");
-        sys.AppendLine("2. 若角色已在【本书已有角色】列表中，放入 character_updates（仅写本章新增的增量信息）；未出现过的新登场人物放入 new_characters。");
-        sys.AppendLine("3. new_relations 的 category 仅限 Neutral/Friendly/Faction/Hostile，strength 仅限 Light/Medium/Deep。");
-        sys.AppendLine("4. codex_entries 的 folder_key 仅限 factions（势力宗门）/world（世界设定）/places（地理）/ideas（灵感随记）。");
-        sys.AppendLine("5. 若某类别在本段无新信息，返回空数组 []。");
+        sys.AppendLine(skill.SystemPrompt);
 
         sys.Append("\n【当前作品】《").Append(book.Title).Append('》');
 
         List<KbCard> existingChars = CharacterModel.Characters(book);
-        if (existingChars.Count > 0)
+        var knownNames = new List<(string Name, string Alias)>();
+        foreach (KbCard card in existingChars)
+        {
+            string alias = CharacterModel.ReadText(card, CharacterModel.RoleField(book.Knowledge, card, RoleFields.Alias)).Trim();
+            knownNames.Add((card.Title.Trim(), alias));
+        }
+        if (pendingSuggestions != null)
+        {
+            foreach (AiLoreSuggestion s in pendingSuggestions)
+            {
+                if (s.Status != AiSuggestionStatus.Pending) continue;
+                if (s.Kind is not (AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate)) continue;
+                if (string.IsNullOrWhiteSpace(s.CharacterName)) continue;
+                bool exists = knownNames.Any(k => AiLoreEntityResolver.AreSameCharacter(k.Name, k.Alias, s.CharacterName, s.Alias));
+                if (!exists)
+                    knownNames.Add((s.CharacterName.Trim(), (s.Alias ?? "").Trim()));
+            }
+        }
+
+        if (knownNames.Count > 0)
         {
             int charListBudget = tier == AiHardwareTier.Light ? 500 : 1200;
             var charSb = new StringBuilder("\n【本书已有角色】");
-            foreach (KbCard card in existingChars)
+            foreach ((string name, string alias) in knownNames)
             {
-                string alias = CharacterModel.ReadText(card, CharacterModel.RoleField(book.Knowledge, card, RoleFields.Alias)).Trim();
-                string entry = alias.Length > 0 ? $"{card.Title}（别名：{alias}）" : card.Title;
+                string entry = alias.Length > 0 ? $"{name}（别名：{alias}）" : name;
                 if (charSb.Length + entry.Length + 2 > charListBudget) break;
                 if (charSb.Length > 10) charSb.Append("、");
                 charSb.Append(entry);
@@ -750,7 +905,8 @@ public static class AiLoreExtractor
         AiSettings settings,
         Book book,
         Entry chapter,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<AiLoreSuggestion>? pendingSuggestions = null)
     {
         if (book == null) throw new ArgumentNullException(nameof(book));
         if (chapter == null || chapter.Kind != "章节" || book.Entries.All(e => e.Id != chapter.Id))
@@ -761,6 +917,7 @@ public static class AiLoreExtractor
             return new AiChapterExtractionResult(true, Array.Empty<AiLoreSuggestion>(), AiErrorKind.None, null);
 
         AiTierPreset preset = AiSettingsRules.GetPreset(settings.Tier);
+        AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.LoreExtract);
         var collected = new List<AiLoreSuggestion>();
         string? lastWarning = null;
         int parsedSegments = 0;
@@ -769,19 +926,26 @@ public static class AiLoreExtractor
         {
             ct.ThrowIfCancellationRequested();
 
-            List<AiChatMessage> messages = BuildExtractionMessages(book, chapter, segments[i], i, segments.Count, settings.Tier);
+            string segmentText = segments[i];
+            List<AiChatMessage> messages = BuildExtractionMessages(book, chapter, segmentText, i, segments.Count, settings.Tier, pendingSuggestions);
             var req = new AiChatRequest
             {
                 Endpoint = settings.Endpoint,
                 AllowLanEndpoint = settings.AllowLanEndpoint,
                 Model = settings.Model,
                 Messages = messages,
-                Temperature = Math.Min(settings.Temperature, 0.25),
+                Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
                 NumCtx = preset.OllamaNumCtx
             };
 
-            AiChatResult chatResult = await client
-                .GenerateStructuredAsync(req, ExtractionJsonSchema, ct)
+            AiStructuredRetryResult chatResult = await client
+                .GenerateStructuredWithRetryAsync(
+                    req,
+                    ExtractionJsonSchema,
+                    json => ValidateExtractionOutput(json, chapter.Text ?? segmentText),
+                    skill.ValidatorRetryHints,
+                    maxRetries: 1,
+                    ct)
                 .ConfigureAwait(false);
 
             if (!chatResult.Success)
@@ -812,6 +976,63 @@ public static class AiLoreExtractor
             return new AiChapterExtractionResult(false, Array.Empty<AiLoreSuggestion>(), AiErrorKind.InvalidResponse, lastWarning);
 
         return new AiChapterExtractionResult(true, collected, AiErrorKind.None, lastWarning);
+    }
+
+    /// <summary>
+    /// Validates structured extraction JSON and verifies every non-empty item excerpt matches verbatim in <paramref name="chapterText"/>.
+    /// </summary>
+    public static AiStructuredValidationResult ValidateExtractionOutput(string? rawContent, string chapterText)
+    {
+        string unwrapped = UnwrapJsonText(rawContent);
+        if (string.IsNullOrWhiteSpace(unwrapped))
+            return AiStructuredValidationResult.Fail("输出为空，缺少合法 JSON 对象。");
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(unwrapped);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return AiStructuredValidationResult.Fail("根节点必须是 JSON 对象。");
+
+            JsonElement root = doc.RootElement;
+            string[] arrays = { "new_characters", "character_updates", "new_relations", "codex_entries" };
+            var mismatched = new List<string>();
+
+            foreach (string arrName in arrays)
+            {
+                if (!TryGetArray(root, arrName, out JsonElement arr))
+                    return AiStructuredValidationResult.Fail($"缺少必填数组 '{arrName}'。");
+
+                foreach (JsonElement item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    string excerpt = ReadString(item, "excerpt");
+                    if (string.IsNullOrWhiteSpace(excerpt))
+                    {
+                        mismatched.Add($"{arrName} 存在空 excerpt");
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(chapterText) &&
+                        chapterText.IndexOf(excerpt, StringComparison.Ordinal) < 0)
+                    {
+                        string preview = excerpt.Length > 24 ? excerpt[..24] + "…" : excerpt;
+                        mismatched.Add($"'{preview}'");
+                    }
+                }
+            }
+
+            if (mismatched.Count > 0)
+            {
+                return AiStructuredValidationResult.Fail(
+                    "以下 excerpt 未在当前章节原文中逐字匹配：" + string.Join("、", mismatched.Take(3)) +
+                    "。请从原文逐字连续截取或删除无依据条目。");
+            }
+
+            return AiStructuredValidationResult.Ok;
+        }
+        catch (JsonException ex)
+        {
+            return AiStructuredValidationResult.Fail($"JSON 解析失败：{ex.Message}");
+        }
     }
 
     /// <summary>
@@ -848,22 +1069,33 @@ public static class AiLoreExtractor
             JsonElement root = doc.RootElement;
             List<KbCard> existingChars = CharacterModel.Characters(book);
 
-            // 1. new_characters (auto-reclassify if character already exists in book)
+            // 1. new_characters (filter generic names, strip honorifics into alias, reclassify if already in book)
             if (TryGetArray(root, "new_characters", out JsonElement newCharsEl))
             {
                 foreach (JsonElement item in newCharsEl.EnumerateArray())
                 {
                     if (item.ValueKind != JsonValueKind.Object) continue;
-                    string name = ReadString(item, "name");
-                    if (name.Length == 0) continue;
+                    string rawName = ReadString(item, "name");
+                    if (AiLoreEntityResolver.IsGenericNonCharacterName(rawName)) continue;
 
-                    KbCard? existing = FindCharacterByNameOrAlias(book, existingChars, name);
+                    string alias = ReadString(item, "alias");
+                    string canonical = AiLoreEntityResolver.ExtractCanonicalBaseName(rawName);
+                    if (canonical.Length >= 2 && !string.Equals(canonical, rawName, StringComparison.OrdinalIgnoreCase))
+                        alias = AppendUniqueCsv(alias, rawName);
+                    else
+                        canonical = rawName;
+
+                    KbCard? existing = FindCharacterByNameOrAlias(book, existingChars, canonical)
+                                       ?? FindCharacterByNameOrAlias(book, existingChars, rawName);
+                    if (existing != null && !string.Equals(existing.Title, canonical, StringComparison.OrdinalIgnoreCase))
+                        alias = AppendUniqueCsv(alias, canonical);
+
                     var suggestion = BuildCharacterSuggestion(
                         book,
                         chapter,
                         existing != null ? AiSuggestionKind.CharacterUpdate : AiSuggestionKind.NewCharacter,
-                        existing?.Title ?? name,
-                        ReadString(item, "alias"),
+                        existing?.Title ?? canonical,
+                        alias,
                         ReadString(item, "faction"),
                         ReadStringArray(item, "tags"),
                         ReadString(item, "summary"),
@@ -875,14 +1107,14 @@ public static class AiLoreExtractor
                 }
             }
 
-            // 2. character_updates (auto-reclassify to NewCharacter if not yet in book)
+            // 2. character_updates (filter generic names, strip honorifics, reclassify if not yet in book)
             if (TryGetArray(root, "character_updates", out JsonElement updatesEl))
             {
                 foreach (JsonElement item in updatesEl.EnumerateArray())
                 {
                     if (item.ValueKind != JsonValueKind.Object) continue;
-                    string name = ReadString(item, "name");
-                    if (name.Length == 0) continue;
+                    string rawName = ReadString(item, "name");
+                    if (AiLoreEntityResolver.IsGenericNonCharacterName(rawName)) continue;
 
                     string alias = ReadString(item, "alias");
                     string faction = ReadString(item, "faction");
@@ -897,12 +1129,22 @@ public static class AiLoreExtractor
                         summary.Length == 0 && appearance.Length == 0 && personality.Length == 0 && history.Length == 0)
                         continue;
 
-                    KbCard? existing = FindCharacterByNameOrAlias(book, existingChars, name);
+                    string canonical = AiLoreEntityResolver.ExtractCanonicalBaseName(rawName);
+                    if (canonical.Length >= 2 && !string.Equals(canonical, rawName, StringComparison.OrdinalIgnoreCase))
+                        alias = AppendUniqueCsv(alias, rawName);
+                    else
+                        canonical = rawName;
+
+                    KbCard? existing = FindCharacterByNameOrAlias(book, existingChars, canonical)
+                                       ?? FindCharacterByNameOrAlias(book, existingChars, rawName);
+                    if (existing != null && !string.Equals(existing.Title, canonical, StringComparison.OrdinalIgnoreCase))
+                        alias = AppendUniqueCsv(alias, canonical);
+
                     var suggestion = BuildCharacterSuggestion(
                         book,
                         chapter,
                         existing != null ? AiSuggestionKind.CharacterUpdate : AiSuggestionKind.NewCharacter,
-                        existing?.Title ?? name,
+                        existing?.Title ?? canonical,
                         alias, faction, tags, summary, appearance, personality, history,
                         ReadString(item, "excerpt"));
                     MergeDeduplicated(suggestions, new[] { suggestion });
@@ -918,13 +1160,15 @@ public static class AiLoreExtractor
                     string sourceName = ReadString(item, "source_name");
                     string targetName = ReadString(item, "target_name");
                     string relName = ReadString(item, "relation_name");
-                    if (sourceName.Length == 0 || targetName.Length == 0 || relName.Length == 0) continue;
-                    if (string.Equals(sourceName, targetName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (AiLoreEntityResolver.IsGenericNonCharacterName(sourceName) ||
+                        AiLoreEntityResolver.IsGenericNonCharacterName(targetName) ||
+                        relName.Length == 0) continue;
                     if (relName.Length > 40) relName = relName[..40];
 
-                    // Resolve canonical character titles if they already exist
-                    string resolvedSource = FindCharacterByNameOrAlias(book, existingChars, sourceName)?.Title ?? sourceName;
-                    string resolvedTarget = FindCharacterByNameOrAlias(book, existingChars, targetName)?.Title ?? targetName;
+                    // Resolve canonical character titles if they already exist in book or current segment
+                    string resolvedSource = ResolveRelationEndpointName(book, existingChars, suggestions, sourceName);
+                    string resolvedTarget = ResolveRelationEndpointName(book, existingChars, suggestions, targetName);
+                    if (string.Equals(resolvedSource, resolvedTarget, StringComparison.OrdinalIgnoreCase)) continue;
 
                     (string excerpt, int? startOffset, int? length) = ResolveProvenance(chapter, ReadString(item, "excerpt"));
                     var suggestion = new AiLoreSuggestion
@@ -1041,16 +1285,47 @@ public static class AiLoreExtractor
         foreach (KbCard card in characters)
         {
             KbField? aliasField = CharacterModel.RoleField(book.Knowledge, card, RoleFields.Alias);
-            if (aliasField == null) continue;
-            string aliasRaw = CharacterModel.ReadText(card, aliasField);
-            if (string.IsNullOrWhiteSpace(aliasRaw)) continue;
-            foreach (string part in aliasRaw.Split(new[] { ',', '，', '、', ';', '；', '/' }, StringSplitOptions.RemoveEmptyEntries))
+            string aliasRaw = aliasField != null ? CharacterModel.ReadText(card, aliasField) : "";
+            if (!string.IsNullOrWhiteSpace(aliasRaw))
             {
-                if (string.Equals(part.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
-                    return card;
+                foreach (string part in AiLoreEntityResolver.ParseAliases(aliasRaw))
+                {
+                    if (string.Equals(part, trimmed, StringComparison.OrdinalIgnoreCase))
+                        return card;
+                }
             }
         }
+
+        foreach (KbCard card in characters)
+        {
+            KbField? aliasField = CharacterModel.RoleField(book.Knowledge, card, RoleFields.Alias);
+            string aliasRaw = aliasField != null ? CharacterModel.ReadText(card, aliasField) : "";
+            if (AiLoreEntityResolver.AreSameCharacter(card.Title, aliasRaw, trimmed, ""))
+                return card;
+        }
         return null;
+    }
+
+    private static string ResolveRelationEndpointName(
+        Book book,
+        IReadOnlyList<KbCard> existingChars,
+        IReadOnlyList<AiLoreSuggestion> segmentSuggestions,
+        string rawName)
+    {
+        KbCard? existing = FindCharacterByNameOrAlias(book, existingChars, rawName);
+        if (existing != null) return existing.Title;
+
+        foreach (AiLoreSuggestion s in segmentSuggestions)
+        {
+            if (s.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate &&
+                AiLoreEntityResolver.AreSameCharacter(s.CharacterName, s.Alias, rawName, ""))
+            {
+                return s.CharacterName;
+            }
+        }
+
+        string canonical = AiLoreEntityResolver.ExtractCanonicalBaseName(rawName);
+        return canonical.Length >= 2 ? canonical : rawName;
     }
 
     private static AiLoreSuggestion BuildCharacterSuggestion(
@@ -1116,11 +1391,16 @@ public static class AiLoreExtractor
         {
             AiLoreSuggestion? dup = target.FirstOrDefault(existing =>
             {
+                if (item.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate &&
+                    existing.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate)
+                {
+                    return AiLoreEntityResolver.AreSameCharacter(
+                        existing.CharacterName, existing.Alias,
+                        item.CharacterName, item.Alias);
+                }
                 if (existing.Kind != item.Kind) return false;
                 return item.Kind switch
                 {
-                    AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate =>
-                        string.Equals(existing.CharacterName, item.CharacterName, StringComparison.OrdinalIgnoreCase),
                     AiSuggestionKind.NewRelation =>
                         string.Equals(existing.SourceName, item.SourceName, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(existing.TargetName, item.TargetName, StringComparison.OrdinalIgnoreCase) &&
@@ -1140,18 +1420,11 @@ public static class AiLoreExtractor
 
             if (item.Kind is AiSuggestionKind.NewCharacter or AiSuggestionKind.CharacterUpdate)
             {
-                dup.Alias = AppendUniqueCsv(dup.Alias, item.Alias);
-                if (string.IsNullOrWhiteSpace(dup.Faction) && !string.IsNullOrWhiteSpace(item.Faction))
-                    dup.Faction = item.Faction;
-                foreach (string tag in item.Tags)
-                {
-                    if (!dup.Tags.Any(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)))
-                        dup.Tags.Add(tag);
-                }
-                dup.Summary = AppendUniqueLine(dup.Summary, item.Summary);
-                dup.Appearance = AppendUniqueLine(dup.Appearance, item.Appearance);
-                dup.Personality = AppendUniqueLine(dup.Personality, item.Personality);
-                dup.History = AppendUniqueLine(dup.History, item.History);
+                MergeCharacterSuggestion(dup, item);
+            }
+            else if (item.Kind == AiSuggestionKind.NewRelation)
+            {
+                dup.RelationNote = AppendUniqueLine(dup.RelationNote, item.RelationNote);
             }
             else if (item.Kind == AiSuggestionKind.CodexEntry)
             {
@@ -1160,17 +1433,52 @@ public static class AiLoreExtractor
         }
     }
 
-    private static string AppendUniqueCsv(string existing, string addition)
+    internal static void MergeCharacterSuggestion(AiLoreSuggestion target, AiLoreSuggestion incoming)
+    {
+        if (target.Kind == AiSuggestionKind.CharacterUpdate && incoming.Kind == AiSuggestionKind.NewCharacter)
+            target.Kind = AiSuggestionKind.NewCharacter;
+
+        if (!string.Equals(target.CharacterName, incoming.CharacterName, StringComparison.OrdinalIgnoreCase))
+        {
+            string preferred = target.Kind == AiSuggestionKind.CharacterUpdate
+                ? target.CharacterName
+                : AiLoreEntityResolver.PickPreferredCanonicalName(target.CharacterName, incoming.CharacterName);
+            string other = string.Equals(preferred, target.CharacterName, StringComparison.OrdinalIgnoreCase)
+                ? incoming.CharacterName
+                : target.CharacterName;
+            target.CharacterName = preferred;
+            target.Alias = AppendUniqueCsv(target.Alias, other);
+        }
+
+        target.Alias = AppendUniqueCsv(target.Alias, incoming.Alias);
+        if (string.IsNullOrWhiteSpace(target.Faction) && !string.IsNullOrWhiteSpace(incoming.Faction))
+            target.Faction = incoming.Faction;
+        foreach (string tag in incoming.Tags)
+        {
+            if (!target.Tags.Any(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)))
+                target.Tags.Add(tag);
+        }
+        target.Summary = AppendUniqueLine(target.Summary, incoming.Summary);
+        target.Appearance = AppendUniqueLine(target.Appearance, incoming.Appearance);
+        target.Personality = AppendUniqueLine(target.Personality, incoming.Personality);
+        target.History = AppendUniqueLine(target.History, incoming.History);
+    }
+
+    internal static string AppendUniqueCsv(string existing, string addition)
     {
         string a = (existing ?? "").Trim();
         string b = (addition ?? "").Trim();
         if (b.Length == 0) return a;
-        if (a.Length == 0) return b;
-        if (a.Contains(b, StringComparison.OrdinalIgnoreCase)) return a;
-        return a + "、" + b;
+        var merged = AiLoreEntityResolver.ParseAliases(a);
+        foreach (string part in AiLoreEntityResolver.ParseAliases(b))
+        {
+            if (!merged.Any(x => string.Equals(x, part, StringComparison.OrdinalIgnoreCase)))
+                merged.Add(part);
+        }
+        return string.Join("、", merged);
     }
 
-    private static string AppendUniqueLine(string existing, string addition)
+    internal static string AppendUniqueLine(string existing, string addition)
     {
         string a = (existing ?? "").Trim();
         string b = (addition ?? "").Trim();

@@ -49,12 +49,15 @@ public sealed class AiSettings
 {
     public const int CurrentVersion = 1;
     public const string DefaultEndpoint = "http://127.0.0.1:11434";
+    public const string DefaultEmbeddingModel = "nomic-embed-text";
     public const double DefaultTemperature = 0.7;
 
     public int Version { get; set; } = CurrentVersion;
     public string Endpoint { get; set; } = DefaultEndpoint;
     public AiHardwareTier Tier { get; set; } = AiHardwareTier.Standard;
     public string Model { get; set; } = "qwen3:8b";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EmbeddingModel { get; set; } = DefaultEmbeddingModel;
     public double Temperature { get; set; } = DefaultTemperature;
     public bool AllowLanEndpoint { get; set; }
     public bool HardwareDetectedOnce { get; set; }
@@ -68,6 +71,7 @@ public sealed class AiSettings
         Endpoint = Endpoint,
         Tier = Tier,
         Model = Model,
+        EmbeddingModel = EmbeddingModel,
         Temperature = Temperature,
         AllowLanEndpoint = AllowLanEndpoint,
         HardwareDetectedOnce = HardwareDetectedOnce,
@@ -138,6 +142,10 @@ public static class AiSettingsRules
             settings.Model = GetPreset(settings.Tier).RecommendedModel;
         else
             settings.Model = settings.Model.Trim();
+
+        settings.EmbeddingModel = string.IsNullOrWhiteSpace(settings.EmbeddingModel)
+            ? ""
+            : settings.EmbeddingModel.Trim();
 
         if (double.IsNaN(settings.Temperature) || double.IsInfinity(settings.Temperature))
             settings.Temperature = AiSettings.DefaultTemperature;
