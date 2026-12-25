@@ -16,22 +16,62 @@ public enum AiErrorKind
     ModelNotFound,
     HttpError,
     InvalidResponse,
-    Canceled
+    Canceled,
+    Unauthorized,
+    RateLimited,
+    CliNotFound,
+    CliFailed
 }
 
 /// <summary>One message turn in an Ollama /api/chat conversation.</summary>
 public sealed record AiChatMessage(string Role, string Content);
 
-/// <summary>Parameters for a local Ollama /api/chat request.</summary>
+/// <summary>Parameters for an AI chat request (Ollama, OpenAI-compatible, DeepSeek, Gemini API, or local CLI).</summary>
 public sealed class AiChatRequest
 {
+    public AiProviderKind Provider { get; set; } = AiProviderKind.Ollama;
     public string Endpoint { get; set; } = AiSettings.DefaultEndpoint;
     public bool AllowLanEndpoint { get; set; }
+    public bool AllowPublicEndpoint { get; set; }
     public string Model { get; set; } = "qwen3:8b";
+    public string? ApiKey { get; set; }
+    public string? CliExecutablePath { get; set; }
     public List<AiChatMessage> Messages { get; set; } = new();
     public double Temperature { get; set; } = AiSettings.DefaultTemperature;
     public int NumCtx { get; set; } = 8192;
     public string? FormatJsonSchema { get; set; }
+
+    public void ApplySettings(AiSettings settings, Func<string, string?>? envGetter = null)
+    {
+        if (settings == null) return;
+        AiProfile profile = settings.GetActiveProfile();
+        Provider = profile.Provider;
+        Endpoint = profile.Endpoint;
+        AllowLanEndpoint = profile.AllowLanEndpoint;
+        AllowPublicEndpoint = profile.Provider != AiProviderKind.Ollama;
+        Model = profile.Model;
+        Temperature = profile.Temperature;
+        NumCtx = profile.Provider == AiProviderKind.Ollama
+            ? AiSettingsRules.GetPreset(profile.Tier).OllamaNumCtx
+            : profile.EffectiveContextBudgetChars();
+        ApiKey = SecretProtector.ResolveApiKey(profile, envGetter);
+        CliExecutablePath = profile.CliExecutablePath;
+    }
+
+    public AiChatRequest CloneWithMessages(List<AiChatMessage> messages, string? formatJsonSchema = null) => new()
+    {
+        Provider = Provider,
+        Endpoint = Endpoint,
+        AllowLanEndpoint = AllowLanEndpoint,
+        AllowPublicEndpoint = AllowPublicEndpoint,
+        Model = Model,
+        ApiKey = ApiKey,
+        CliExecutablePath = CliExecutablePath,
+        Messages = messages,
+        Temperature = Temperature,
+        NumCtx = NumCtx,
+        FormatJsonSchema = formatJsonSchema
+    };
 }
 
 /// <summary>Result of probing a local Ollama server via GET /api/tags.</summary>
@@ -65,13 +105,15 @@ public sealed record AiStructuredRetryResult(
     bool ValidationPassed,
     IReadOnlyList<string> ValidationErrors);
 
-/// <summary>Parameters for a local Ollama /api/embed batch embedding request.</summary>
+/// <summary>Parameters for a batch embedding request (Ollama, OpenAI-compatible, or Gemini API).</summary>
 public sealed record AiEmbedRequest(
     string Endpoint,
     bool AllowLanEndpoint,
     string Model,
     IReadOnlyList<string> Inputs,
-    int? NumCtx = null);
+    int? NumCtx = null,
+    AiProviderKind Provider = AiProviderKind.Ollama,
+    string? ApiKey = null);
 
 /// <summary>Result of an Ollama /api/embed call.</summary>
 public sealed record AiEmbedResult(
@@ -89,17 +131,39 @@ public sealed class OllamaClient : IDisposable
 {
     private readonly HttpClient httpClient;
     private readonly bool disposeClient;
+    private readonly IAiCliRunner cliRunner;
 
     public TimeSpan ProbeTimeout { get; set; } = TimeSpan.FromSeconds(5);
     public TimeSpan ChatRequestTimeout { get; set; } = TimeSpan.FromMinutes(3);
 
-    public OllamaClient(HttpMessageHandler? handler = null, bool disposeHandler = false)
+    public OllamaClient(HttpMessageHandler? handler = null, bool disposeHandler = false, IAiCliRunner? cliRunner = null)
     {
         httpClient = handler == null
             ? new HttpClient()
             : new HttpClient(handler, disposeHandler);
         httpClient.Timeout = Timeout.InfiniteTimeSpan;
         disposeClient = true;
+        this.cliRunner = cliRunner ?? DefaultAiCliRunner.Shared;
+    }
+
+    public Task<AiProbeResult> ProbeAsync(AiSettings settings, CancellationToken ct = default) =>
+        ProbeProfileAsync(settings.GetActiveProfile(), envGetter: null, ct);
+
+    public Task<AiProbeResult> ProbeProfileAsync(
+        AiProfile profile,
+        Func<string, string?>? envGetter = null,
+        CancellationToken ct = default)
+    {
+        if (profile == null) throw new ArgumentNullException(nameof(profile));
+        if (profile.Provider == AiProviderKind.Ollama)
+            return ProbeAsync(profile.Endpoint, profile.AllowLanEndpoint, ct);
+        if (AiSettingsRules.IsCliProvider(profile.Provider))
+            return AiCliAdapter.ProbeAsync(cliRunner, profile, ct);
+
+        string apiKey = SecretProtector.ResolveApiKey(profile, envGetter);
+        if (profile.Provider == AiProviderKind.GeminiApi)
+            return AiGeminiAdapter.ProbeAsync(httpClient, profile, apiKey, ProbeTimeout, ct);
+        return AiOpenAiAdapter.ProbeAsync(httpClient, profile, apiKey, ProbeTimeout, ct);
     }
 
     public Task<AiProbeResult> ProbeAsync(string endpoint, CancellationToken ct = default) =>
@@ -165,6 +229,13 @@ public sealed class OllamaClient : IDisposable
         CancellationToken ct = default)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
+        if (request.Provider is AiProviderKind.OpenAiCompatible or AiProviderKind.DeepSeek)
+            return await AiOpenAiAdapter.StreamChatAsync(httpClient, request, onDelta, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (request.Provider == AiProviderKind.GeminiApi)
+            return await AiGeminiAdapter.StreamChatAsync(httpClient, request, onDelta, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (AiSettingsRules.IsCliProvider(request.Provider))
+            return await AiCliAdapter.StreamChatAsync(cliRunner, request, onDelta, ChatRequestTimeout, ct).ConfigureAwait(false);
+
         if (!AiSettingsRules.ValidateEndpoint(request.Endpoint, request.AllowLanEndpoint, out Uri? baseUri, out string validationError))
             return new AiChatResult(false, "", AiErrorKind.InvalidEndpoint, validationError);
 
@@ -270,19 +341,17 @@ public sealed class OllamaClient : IDisposable
         if (string.IsNullOrWhiteSpace(jsonSchema))
             throw new ArgumentException("JSON schema cannot be empty.", nameof(jsonSchema));
 
+        if (request.Provider is AiProviderKind.OpenAiCompatible or AiProviderKind.DeepSeek)
+            return await AiOpenAiAdapter.GenerateStructuredAsync(httpClient, request, jsonSchema, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (request.Provider == AiProviderKind.GeminiApi)
+            return await AiGeminiAdapter.GenerateStructuredAsync(httpClient, request, jsonSchema, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (AiSettingsRules.IsCliProvider(request.Provider))
+            return await AiCliAdapter.GenerateStructuredAsync(cliRunner, request, jsonSchema, ChatRequestTimeout, ct).ConfigureAwait(false);
+
         if (!AiSettingsRules.ValidateEndpoint(request.Endpoint, request.AllowLanEndpoint, out Uri? baseUri, out string validationError))
             return new AiChatResult(false, "", AiErrorKind.InvalidEndpoint, validationError);
 
-        var copy = new AiChatRequest
-        {
-            Endpoint = request.Endpoint,
-            AllowLanEndpoint = request.AllowLanEndpoint,
-            Model = request.Model,
-            Messages = request.Messages,
-            Temperature = request.Temperature,
-            NumCtx = request.NumCtx,
-            FormatJsonSchema = jsonSchema
-        };
+        var copy = request.CloneWithMessages(request.Messages, jsonSchema);
 
         string payloadJson;
         try
@@ -366,22 +435,15 @@ public sealed class OllamaClient : IDisposable
         {
             ct.ThrowIfCancellationRequested();
 
-            var attemptRequest = new AiChatRequest
-            {
-                Endpoint = request.Endpoint,
-                AllowLanEndpoint = request.AllowLanEndpoint,
-                Model = request.Model,
-                Messages = workingMessages,
-                Temperature = request.Temperature,
-                NumCtx = request.NumCtx
-            };
+            var attemptRequest = request.CloneWithMessages(workingMessages);
 
             AiChatResult raw = await GenerateStructuredAsync(attemptRequest, jsonSchema, ct).ConfigureAwait(false);
             if (!raw.Success)
             {
                 if (!retryOnParseFailure ||
                     raw.ErrorKind is AiErrorKind.InvalidEndpoint or AiErrorKind.ConnectionRefused or
-                    AiErrorKind.ModelNotFound or AiErrorKind.Timeout or AiErrorKind.Canceled)
+                    AiErrorKind.ModelNotFound or AiErrorKind.Timeout or AiErrorKind.Canceled or
+                    AiErrorKind.Unauthorized or AiErrorKind.RateLimited or AiErrorKind.CliNotFound)
                 {
                     return new AiStructuredRetryResult(
                         false, raw.Content, raw.ErrorKind, raw.ErrorMessage,
@@ -458,6 +520,13 @@ public sealed class OllamaClient : IDisposable
     public async Task<AiEmbedResult> EmbedAsync(AiEmbedRequest request, CancellationToken ct = default)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
+        if (request.Provider is AiProviderKind.OpenAiCompatible or AiProviderKind.DeepSeek)
+            return await AiOpenAiAdapter.EmbedAsync(httpClient, request, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (request.Provider == AiProviderKind.GeminiApi)
+            return await AiGeminiAdapter.EmbedAsync(httpClient, request, ChatRequestTimeout, ct).ConfigureAwait(false);
+        if (AiSettingsRules.IsCliProvider(request.Provider))
+            return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.ModelNotFound, Localization.T("Ai.Err.ModelNotFound", ""));
+
         if (!AiSettingsRules.ValidateEndpoint(request.Endpoint, request.AllowLanEndpoint, out Uri? baseUri, out string validationError))
             return new AiEmbedResult(false, Array.Empty<float[]>(), AiErrorKind.InvalidEndpoint, validationError);
         if (string.IsNullOrWhiteSpace(request.Model))

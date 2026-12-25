@@ -425,11 +425,15 @@ public static class BookRagRetriever
         {
             ct.ThrowIfCancellationRequested();
             List<RagChunk> batch = missing.Skip(i).Take(batchSize).ToList();
+            AiProfile activeProfile = settings.GetActiveProfile();
+            string resolvedApiKey = SecretProtector.ResolveApiKey(activeProfile);
             AiEmbedResult embedRes = await client.EmbedAsync(new AiEmbedRequest(
-                settings.Endpoint,
-                settings.AllowLanEndpoint,
+                activeProfile.Endpoint,
+                activeProfile.AllowLanEndpoint,
                 embedModel,
-                batch.Select(c => $"{c.Title}\n{c.Text}").ToList()), ct).ConfigureAwait(false);
+                batch.Select(c => $"{c.Title}\n{c.Text}").ToList(),
+                Provider: activeProfile.Provider,
+                ApiKey: resolvedApiKey), ct).ConfigureAwait(false);
 
             if (!embedRes.Success || embedRes.Embeddings.Count != batch.Count)
             {
@@ -454,11 +458,15 @@ public static class BookRagRetriever
             SaveCache(cachePath, cache);
         }
 
+        AiProfile queryProfile = settings.GetActiveProfile();
+        string queryApiKey = SecretProtector.ResolveApiKey(queryProfile);
         AiEmbedResult queryEmbed = await client.EmbedAsync(new AiEmbedRequest(
-            settings.Endpoint,
-            settings.AllowLanEndpoint,
+            queryProfile.Endpoint,
+            queryProfile.AllowLanEndpoint,
             embedModel,
-            new[] { query.Trim() }), ct).ConfigureAwait(false);
+            new[] { query.Trim() },
+            Provider: queryProfile.Provider,
+            ApiKey: queryApiKey), ct).ConfigureAwait(false);
 
         if (!queryEmbed.Success || queryEmbed.Embeddings.Count == 0)
         {
@@ -656,15 +664,9 @@ public static class AiAskBookService
 
         AiTierPreset preset = AiSettingsRules.GetPreset(settings.Tier);
         AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.AskBookRag);
-        var chatReq = new AiChatRequest
-        {
-            Endpoint = settings.Endpoint,
-            AllowLanEndpoint = settings.AllowLanEndpoint,
-            Model = settings.Model,
-            Messages = BuildAskMessages(book, question, searchRes.Hits),
-            Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
-            NumCtx = preset.OllamaNumCtx
-        };
+        var chatReq = new AiChatRequest { Messages = BuildAskMessages(book, question, searchRes.Hits) };
+        chatReq.ApplySettings(settings);
+        chatReq.Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature);
 
         AiChatResult chatRes = await client.StreamChatAsync(chatReq, onDelta, ct).ConfigureAwait(false);
         RagCitationVerification? citationCheck = chatRes.Success

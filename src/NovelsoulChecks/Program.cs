@@ -1228,6 +1228,10 @@ NovelsoulChecks.Task21CoreChecks.Run(root, Check);
 NovelsoulChecks.Task22CoreChecks.Run(root, Check);
 NovelsoulChecks.Task22_5CoreChecks.Run(root, Check);
 NovelsoulChecks.Task23CoreChecks.Run(root, Check);
+NovelsoulChecks.Task24CoreChecks.Run(root, Check);
+NovelsoulChecks.Task25CoreChecks.Run(root, Check);
+NovelsoulChecks.Task26CoreChecks.Run(Check);
+NovelsoulChecks.Task27CoreChecks.Run(Check);
 
 Console.WriteLine("Checks complete. Test data retained at: " + root);
 

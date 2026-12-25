@@ -24,9 +24,20 @@
     <Compile Include="../Novelsoul/Strings.Task21.cs" Link="Strings.Task21.cs"/>
     <Compile Include="../Novelsoul/Strings.Task22.cs" Link="Strings.Task22.cs"/>
     <Compile Include="../Novelsoul/Strings.Task23.cs" Link="Strings.Task23.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task24.cs" Link="Strings.Task24.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task25.cs" Link="Strings.Task25.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task26.cs" Link="Strings.Task26.cs"/>
+    <Compile Include="../Novelsoul/Strings.Task27.cs" Link="Strings.Task27.cs"/>
+    <Compile Include="../Novelsoul/VolumeOutlineModel.cs" Link="VolumeOutlineModel.cs"/>
+    <Compile Include="../Novelsoul/TimelineEvolutionModel.cs" Link="TimelineEvolutionModel.cs"/>
+    <Compile Include="../Novelsoul/FindReplaceModel.cs" Link="FindReplaceModel.cs"/>
+    <Compile Include="../Novelsoul/ChapterSnapshotStore.cs" Link="ChapterSnapshotStore.cs"/>
+    <Compile Include="../Novelsoul/WritingStatsModel.cs" Link="WritingStatsModel.cs"/>
     <Compile Include="../Novelsoul/BuiltInShowcaseBooks.cs" Link="BuiltInShowcaseBooks.cs"/>
     <Compile Include="../Novelsoul/TxtBookImporter.cs" Link="TxtBookImporter.cs"/>
+    <Compile Include="../Novelsoul/SecretProtector.cs" Link="SecretProtector.cs"/>
     <Compile Include="../Novelsoul/AiSettings.cs" Link="AiSettings.cs"/>
+    <Compile Include="../Novelsoul/AiProviders.cs" Link="AiProviders.cs"/>
     <Compile Include="../Novelsoul/AiSkillRegistry.cs" Link="AiSkillRegistry.cs"/>
     <Compile Include="../Novelsoul/AiDatasetExporter.cs" Link="AiDatasetExporter.cs"/>
     <Compile Include="../Novelsoul/OllamaClient.cs" Link="OllamaClient.cs"/>

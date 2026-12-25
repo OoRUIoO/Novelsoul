@@ -28,6 +28,36 @@ public static class ManuscriptText
             entries.Where(entry => entry.Kind == "章节").Select(entry =>
                 entry.Title + Environment.NewLine + entry.Text));
 
+    public static string FormatBook(Book book)
+    {
+        if (!VolumeOutlineModel.HasVolumes(book))
+            return FormatBook(book.Entries);
+
+        var blocks = new List<string>();
+        Guid? lastVolId = null;
+        bool sawUngroupedHeader = false;
+        foreach (Entry entry in book.Entries.Where(e => e.Kind == "章节"))
+        {
+            BookVolume? vol = VolumeOutlineModel.FindVolume(book, entry.VolumeId);
+            if (vol != null)
+            {
+                if (lastVolId != vol.Id)
+                {
+                    blocks.Add($"=== {vol.Title} ===");
+                    lastVolId = vol.Id;
+                }
+            }
+            else if (blocks.Count > 0 && !sawUngroupedHeader)
+            {
+                blocks.Add($"=== {Localization.T("Vol.Ungrouped")} ===");
+                lastVolId = null;
+                sawUngroupedHeader = true;
+            }
+            blocks.Add(entry.Title + Environment.NewLine + entry.Text);
+        }
+        return string.Join(Environment.NewLine + Environment.NewLine, blocks);
+    }
+
     public static void WriteExport(string path, string text)
     {
         if (!Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase))

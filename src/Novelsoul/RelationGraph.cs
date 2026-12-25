@@ -99,6 +99,16 @@ public sealed class RelationGraph
 
     public static RelationGraph Build(KnowledgeBase? knowledge) => Build(knowledge, null);
 
+    /// <summary>Creates a read-only graph projection from custom nodes and edges (e.g. timeline evolution replay).</summary>
+    public static RelationGraph CreateCustom(List<GraphNode> nodes, List<GraphEdge> edges)
+    {
+        var nodeIds = nodes.Select(n => n.CardId).ToHashSet();
+        var validEdges = edges
+            .Where(e => nodeIds.Contains(e.SourceId) && nodeIds.Contains(e.TargetId))
+            .ToList();
+        return new RelationGraph(nodes, validEdges, new List<GraphMissingReference>());
+    }
+
     /// <summary>
     /// Character-only projection: nodes and edges are limited to recognised character cards, so
     /// equipment and place references that share the same card store never appear in the people

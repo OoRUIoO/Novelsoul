@@ -21,6 +21,7 @@ public sealed class MapEditorWindow : Window
     private readonly Action? saved;
     private readonly Action<Guid>? openCard;
     private readonly Action<Guid>? openCodex;
+    private readonly Action<Guid, Guid>? openTimelineForMarker;
     private readonly NovelMap rootDraft;
     private NovelMap draft;
     private Guid activeMapId;
@@ -37,7 +38,7 @@ public sealed class MapEditorWindow : Window
     private readonly ComboBox kindBox = new(), cardBox = new(), memoBox = new(), brushSizeBox = new(), replaceBox = new();
     private readonly TextBlock customIconLabel = new(), statusText = new(), selectedTitle = new(), terrainUsage = new();
     private readonly LocalizedWindow localizer = new();
-    private readonly Button deleteButton = new(), openCardButton = new(), openCodexButton = new(), enterSubMapButton = new(), removeSubMapButton = new(), saveButton = new(), addButton = new();
+    private readonly Button deleteButton = new(), openCardButton = new(), openCodexButton = new(), openTimelineButton = new(), enterSubMapButton = new(), removeSubMapButton = new(), saveButton = new(), addButton = new();
     private readonly Button markerModeButton = new(), terrainModeButton = new();
     private readonly Button brushButton = new(), eraserButton = new(), fillButton = new();
     private readonly Button rectangleButton = new(), lineButton = new(), eyedropperButton = new(), selectButton = new();
@@ -94,7 +95,7 @@ public sealed class MapEditorWindow : Window
     internal Func<string, bool>? ConfirmRemoveSubMap { get; set; }
     internal Func<string, bool>? ConfirmDeleteMarker { get; set; }
 
-    internal MapEditorWindow(Book book, BookStore store, Action? saved, Action<Guid>? openCard, Action<Guid>? openCodex = null)
+    internal MapEditorWindow(Book book, BookStore store, Action? saved, Action<Guid>? openCard, Action<Guid>? openCodex = null, Action<Guid, Guid>? openTimelineForMarker = null)
     {
         this.book = book;
         this.store = store;
@@ -102,6 +103,7 @@ public sealed class MapEditorWindow : Window
         this.saved = saved;
         this.openCard = openCard;
         this.openCodex = openCodex;
+        this.openTimelineForMarker = openTimelineForMarker;
         rootDraft = book.Map?.Clone() ?? new NovelMap();
         draft = rootDraft;
         activeMapId = rootDraft.Id;
@@ -853,10 +855,19 @@ public sealed class MapEditorWindow : Window
         memoBox.SetValue(AutomationProperties.NameProperty, T("M.LinkCodexAutomation"));
         markerPanel.Children.Add(memoBox);
         openCodexButton.Content = T("M.OpenCodex");
+        openTimelineButton.ToolTip = T("M.OpenTimelineTip");
         openCodexButton.Margin = new Thickness(0, 4, 0, 0);
         openCodexButton.Click += (_, _) => OpenLinkedCodex();
         openCodexButton.SetValue(AutomationProperties.NameProperty, T("M.OpenCodexAutomation"));
         markerPanel.Children.Add(openCodexButton);
+        openTimelineButton.Content = T("M.OpenTimeline");
+        openTimelineButton.Margin = new Thickness(0, 4, 0, 0);
+        openTimelineButton.ToolTip = T("M.OpenTimelineTip");
+        openTimelineButton.Click += (_, _) =>
+        {
+            if (selected != null) openTimelineForMarker?.Invoke(activeMapId, selected.Id);
+        };
+        markerPanel.Children.Add(openTimelineButton);
         RefreshMemoChoices(null);
 
         markerPanel.Children.Add(SectionLabel(T("M.LinkCard")));
@@ -1506,6 +1517,9 @@ public sealed class MapEditorWindow : Window
         removeSubMapButton.IsEnabled = canEditMarker && hasChildMap;
         memoBox.IsEnabled = canEditMarker;
         openCodexButton.IsEnabled = canEditMarker && selected?.MemoId != null;
+        int tlCount = selected != null ? TimelineEvolutionModel.GetEventsForMarker(book, activeMapId, selected.Id).Count : 0;
+        openTimelineButton.Content = tlCount > 0 ? T("M.OpenTimelineCount", tlCount) : T("M.OpenTimeline");
+        openTimelineButton.IsEnabled = canEditMarker && openTimelineForMarker != null && tlCount > 0;
         cardBox.IsEnabled = canEditMarker;
         openCardButton.IsEnabled = selected?.CardId != null && !terrainMode;
         saveButton.IsEnabled = true;
@@ -2282,6 +2296,7 @@ public sealed class MapEditorWindow : Window
         enterSubMapButton.Content = T("M.SubMap.Enter");
         removeSubMapButton.Content = T("M.SubMap.Remove");
         openCodexButton.Content = T("M.OpenCodex");
+        openTimelineButton.ToolTip = T("M.OpenTimelineTip");
         RefreshReplaceChoices();
         UpdateModeVisuals();
         UpdateToolVisuals();

@@ -277,15 +277,9 @@ public static class AiMapPlanner
     {
         AiTierPreset preset = AiSettingsRules.GetPreset(settings.Tier);
         AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.MapPlanner);
-        var chatReq = new AiChatRequest
-        {
-            Endpoint = settings.Endpoint,
-            AllowLanEndpoint = settings.AllowLanEndpoint,
-            Model = settings.Model,
-            Messages = BuildMessages(book, request, settings.Tier),
-            Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
-            NumCtx = preset.OllamaNumCtx
-        };
+        var chatReq = new AiChatRequest { Messages = BuildMessages(book, request, settings.Tier) };
+        chatReq.ApplySettings(settings);
+        chatReq.Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature);
 
         AiStructuredRetryResult res = await client.GenerateStructuredWithRetryAsync(
             chatReq,

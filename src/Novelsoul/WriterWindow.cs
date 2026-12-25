@@ -25,7 +25,15 @@ public sealed class WriterWindow : Window
     private readonly TextBlock chapterResults = new(), settingResults = new();
     private readonly TextBlock status = new(), count = new();
     private readonly TextBlock breadcrumb = new(), editMode = new();
-    private readonly Button newChapter, moveUp, moveDown, newSetting, backToChapter;
+    private readonly Button newChapter, newVolume, moveUp, moveDown, newSetting, backToChapter;
+    private readonly TextBlock bookTotalWords = new() { FontSize = 11, Margin = new Thickness(0, 3, 0, 2), HorizontalAlignment = HorizontalAlignment.Center };
+    private Button outlineToggle = null!;
+    private ColumnDefinition outlineSplitColumn = null!, outlineColumn = null!;
+    private GridSplitter outlineSplitter = null!;
+    private ChapterOutlinePanel outlinePanel = null!;
+    private bool outlineVisible;
+    private Point chapterDragStart;
+    private Entry? draggedChapter;
     private readonly Button knowledgeButton, settingCardButton;
     private readonly TextBlock knowledgeSummary = new();
     private readonly Button navToggle, toolToggle;
@@ -94,6 +102,27 @@ public sealed class WriterWindow : Window
     public AiConsistencyWindow? ActiveAiConsistencyWindow => aiConsistencyWindow;
     private AiDatasetExportWindow? aiDatasetExportWindow;
     public AiDatasetExportWindow? ActiveAiDatasetExportWindow => aiDatasetExportWindow;
+    private FindReplaceWindow? findReplaceWindow;
+    public FindReplaceWindow? ActiveFindReplaceWindow => findReplaceWindow;
+    private ChapterSnapshotWindow? snapshotWindow;
+    public ChapterSnapshotWindow? ActiveSnapshotWindow => snapshotWindow;
+    private WritingStatsWindow? writingStatsWindow;
+    public WritingStatsWindow? ActiveWritingStatsWindow => writingStatsWindow;
+    private TimelineWindow? timelineWindow;
+    public TimelineWindow? ActiveTimelineWindow => timelineWindow;
+    private Button timelineButton = null!;
+    private MenuItem timelineMenuItem = null!;
+    private WritingStatsData writingStats = new();
+    private readonly FocusTimerState focusTimerState = new();
+    private readonly DispatcherTimer statsSaveDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer focusTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Dictionary<Guid, DateTimeOffset> lastAutoSnapshotAt = new();
+    private int lastTrackedChapterWords;
+    private Button findButton = null!, snapshotButton = null!;
+    private Button statsTodayButton = null!, focusTimerButton = null!;
+    private TextBlock statsTodayText = null!, focusTimerCapsuleText = null!;
+    private ProgressBar statsTodayProgress = null!;
+    private MenuItem findMenuItem = null!, snapshotMenuItem = null!, statsMenuItem = null!;
     private ComboBox fontSizeBox = null!;
     private DockPanel selectionBar = null!;
     private Button selectionToMemoButton = null!, selectionLinkCharButton = null!, returnToSourceButton = null!;
@@ -175,20 +204,33 @@ public sealed class WriterWindow : Window
         AddTop(index, chapterResults);
         // The old chapter/settings tabs are gone: the left column only lists chapters.
         var chapterHeader = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
+        var chapterActions = new StackPanel { Orientation = Orientation.Horizontal };
+        newVolume = MakeButton(T("Vol.NewButton"), () => PromptCreateVolume());
+        newVolume.Padding = new Thickness(6, 4, 6, 4);
+        newVolume.Margin = new Thickness(0, 0, 4, 0);
+        newVolume.SetValue(AutomationProperties.NameProperty, T("Vol.NewAutomation"));
+        newVolume.SetValue(AutomationProperties.AutomationIdProperty, "Writer.NewVolumeButton");
         newChapter = MakeButton(T("W.NewChapter"), NewChapter);
         newChapter.Padding = new Thickness(6, 4, 6, 4);
         newChapter.SetValue(AutomationProperties.NameProperty, T("W.NewChapterAutomation"));
-        DockPanel.SetDock(newChapter, Dock.Right);
-        chapterHeader.Children.Add(newChapter);
+        chapterActions.Children.Add(newVolume);
+        chapterActions.Children.Add(newChapter);
+        DockPanel.SetDock(chapterActions, Dock.Right);
+        chapterHeader.Children.Add(chapterActions);
         chapterHeader.Children.Add(new TextBlock { Text = T("W.Chapters"), FontWeight = FontWeights.SemiBold,
             Foreground = Theme("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) });
         AddTop(index, chapterHeader);
+        var chapterBottom = new StackPanel();
         var ordering = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         moveUp = MakeButton(T("W.MoveUp"), () => MoveChapter(-1));
         moveDown = MakeButton(T("W.MoveDown"), () => MoveChapter(1));
         ordering.Children.Add(moveUp); ordering.Children.Add(moveDown);
-        DockPanel.SetDock(ordering, Dock.Bottom); index.Children.Add(ordering);
+        bookTotalWords.Foreground = Theme("Muted");
+        chapterBottom.Children.Add(ordering);
+        chapterBottom.Children.Add(bookTotalWords);
+        DockPanel.SetDock(chapterBottom, Dock.Bottom); index.Children.Add(chapterBottom);
         chapters.DisplayMemberPath = nameof(Entry.Title);
+        ConfigureChapterGroupingAndDragDrop();
         index.Children.Add(chapters);
         chapterSearch.KeyDown += (_, e) =>
         {
@@ -205,6 +247,10 @@ public sealed class WriterWindow : Window
         var more = new MenuItem { Header = T("W.More"), Padding = new Thickness(9, 6, 9, 6) };
         menu.Items.Add(more);
         AddMenu(more, T("W.SaveNow"), () => Save());
+        findMenuItem = AddMenu(more, T("Find.Menu"), () => OpenFindReplaceWindow(focusReplace: false));
+        snapshotMenuItem = AddMenu(more, T("Snap.Menu"), () => OpenChapterSnapshotWindow());
+        statsMenuItem = AddMenu(more, T("Stats.Menu"), () => OpenWritingStatsWindow());
+        timelineMenuItem = AddMenu(more, T("Tl.Menu"), () => OpenTimelineWindow());
         AddMenu(more, T("Codex.OpenWindowMenu"), () => OpenCodexWindow(null));
         AddMenu(more, T("W.AiReviewMenu"), () => OpenAiReviewWindow(autoExtractCurrent: false));
         aiImagePromptMenuItem = AddMenu(more, T("W.AiImagePromptMenu"), () => OpenAiImagePromptWindow());
@@ -265,6 +311,26 @@ public sealed class WriterWindow : Window
             }
         };
         toolbarItems.Children.Add(typography);
+        outlineToggle = MakeButton(T("Outline.Toggle"), () => ToggleOutlinePanel());
+        outlineToggle.Margin = new Thickness(8, 0, 0, 0);
+        outlineToggle.SetValue(AutomationProperties.NameProperty, T("Outline.Heading"));
+        outlineToggle.SetValue(AutomationProperties.AutomationIdProperty, "Writer.OutlineToggle");
+        toolbarItems.Children.Add(outlineToggle);
+        findButton = MakeButton(T("Find.ToolbarButton"), () => OpenFindReplaceWindow(focusReplace: false));
+        findButton.Padding = new Thickness(6, 4, 6, 4);
+        findButton.Margin = new Thickness(6, 0, 0, 0);
+        findButton.SetValue(AutomationProperties.AutomationIdProperty, "Writer.FindButton");
+        toolbarItems.Children.Add(findButton);
+        snapshotButton = MakeButton(T("Snap.ToolbarButton"), () => OpenChapterSnapshotWindow());
+        snapshotButton.Padding = new Thickness(6, 4, 6, 4);
+        snapshotButton.Margin = new Thickness(4, 0, 0, 0);
+        snapshotButton.SetValue(AutomationProperties.AutomationIdProperty, "Writer.SnapshotButton");
+        toolbarItems.Children.Add(snapshotButton);
+        timelineButton = MakeButton(T("Tl.ToolbarButton"), () => OpenTimelineWindow());
+        timelineButton.Padding = new Thickness(6, 4, 6, 4);
+        timelineButton.Margin = new Thickness(4, 0, 0, 0);
+        timelineButton.SetValue(AutomationProperties.AutomationIdProperty, "Writer.TimelineButton");
+        toolbarItems.Children.Add(timelineButton);
         toolbar.Children.Add(toolbarItems);
         AddTop(writing, toolbar);
 
@@ -273,11 +339,75 @@ public sealed class WriterWindow : Window
         status.TextTrimming = TextTrimming.CharacterEllipsis;
         status.SetBinding(ToolTipProperty, new Binding(nameof(TextBlock.Text)) { Source = status });
         count.Margin = new Thickness(10, 0, 0, 0);
+        statsTodayText = new TextBlock { FontSize = 11.5, Foreground = Theme("Muted"), VerticalAlignment = VerticalAlignment.Center };
+        statsTodayProgress = new ProgressBar { Width = 44, Height = 5, Minimum = 0, Maximum = 1, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var statsTodayStack = new StackPanel { Orientation = Orientation.Horizontal };
+        statsTodayStack.Children.Add(statsTodayText);
+        statsTodayStack.Children.Add(statsTodayProgress);
+        statsTodayButton = new Button
+        {
+            Content = statsTodayStack,
+            Padding = new Thickness(6, 1, 6, 1),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            BorderBrush = Theme("Line"),
+            ToolTip = T("Stats.FooterTip")
+        };
+        statsTodayButton.SetValue(AutomationProperties.AutomationIdProperty, "Writer.StatsTodayButton");
+        statsTodayButton.Click += (_, _) => OpenWritingStatsWindow();
+        focusTimerCapsuleText = new TextBlock { FontSize = 11.5, Foreground = Theme("Accent"), VerticalAlignment = VerticalAlignment.Center };
+        focusTimerButton = new Button
+        {
+            Content = focusTimerCapsuleText,
+            Padding = new Thickness(6, 1, 6, 1),
+            Margin = new Thickness(4, 0, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            BorderBrush = Theme("Line"),
+            ToolTip = T("Stats.FooterTip")
+        };
+        focusTimerButton.SetValue(AutomationProperties.AutomationIdProperty, "Writer.FocusTimerButton");
+        focusTimerButton.Click += (_, _) => OpenWritingStatsWindow();
         DockPanel.SetDock(footer, Dock.Bottom); writing.Children.Add(footer);
-        DockPanel.SetDock(count, Dock.Right); footer.Children.Add(count); footer.Children.Add(status);
+        DockPanel.SetDock(count, Dock.Right); footer.Children.Add(count);
+        DockPanel.SetDock(focusTimerButton, Dock.Right); footer.Children.Add(focusTimerButton);
+        DockPanel.SetDock(statsTodayButton, Dock.Right); footer.Children.Add(statsTodayButton);
+        footer.Children.Add(status);
+
+        var writingSplit = new Grid();
+        writingSplit.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 220 });
+        outlineSplitColumn = new ColumnDefinition { Width = new GridLength(0) };
+        outlineColumn = new ColumnDefinition { Width = new GridLength(0) };
+        writingSplit.ColumnDefinitions.Add(outlineSplitColumn);
+        writingSplit.ColumnDefinitions.Add(outlineColumn);
+        writing.Children.Add(writingSplit);
 
         var page = new DockPanel { MaxWidth = 790, Margin = new Thickness(18, 14, 18, 10) };
-        writing.Children.Add(page);
+        Grid.SetColumn(page, 0);
+        writingSplit.Children.Add(page);
+
+        outlineSplitter = new GridSplitter
+        {
+            Width = 5,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = Theme("Line"),
+            ResizeDirection = GridResizeDirection.Columns,
+            Visibility = Visibility.Collapsed
+        };
+        Grid.SetColumn(outlineSplitter, 1);
+        writingSplit.Children.Add(outlineSplitter);
+
+        outlinePanel = new ChapterOutlinePanel { Visibility = Visibility.Collapsed };
+        outlinePanel.CloseRequested += () => ToggleOutlinePanel(false);
+        outlinePanel.SaveRequested = () =>
+        {
+            dirty = true;
+            return Save();
+        };
+        Grid.SetColumn(outlinePanel, 2);
+        writingSplit.Children.Add(outlinePanel);
         var crumbRow = new DockPanel { Margin = new Thickness(8, 0, 8, 8) };
         editMode.FontWeight = FontWeights.SemiBold;
         editMode.Margin = new Thickness(0, 0, 12, 0);
@@ -619,9 +749,17 @@ public sealed class WriterWindow : Window
         title.TextChanged += (_, _) => Changed(); editor.TextChanged += (_, _) => Changed();
         debounce.Tick += (_, _) => { debounce.Stop(); Save(); };
         stateSaveDebounce.Tick += (_, _) => { stateSaveDebounce.Stop(); SaveWorkspaceStateNow(); };
+        statsSaveDebounce.Tick += (_, _) => { statsSaveDebounce.Stop(); SaveWritingStatsNow(); };
+        focusTimer.Tick += (_, _) => OnFocusTimerTick();
+        writingStats = WritingStatsStore.Load(store.WritingStatsPath);
+        focusTimerState.Reset(writingStats.FocusDefaultMinutes);
+        UpdateFooterStats();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { Save(); e.Handled = true; }
+            else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { OpenChapterSnapshotWindow(); e.Handled = true; }
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { OpenFindReplaceWindow(focusReplace: false); e.Handled = true; }
+            else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control) { OpenFindReplaceWindow(focusReplace: true); e.Handled = true; }
             else if (e.Key == Key.M && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { OpenQuickMemo(); e.Handled = true; }
             else if (e.Key == Key.M && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { SaveSelectionAsMemo(); e.Handled = true; }
             else if (e.Key == Key.C && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt)) { LinkSelectionToCharacter(); e.Handled = true; }
@@ -642,6 +780,7 @@ public sealed class WriterWindow : Window
                 CloseAiAskBookWindowAndCancel();
                 CloseAiConsistencyWindowAndCancel();
                 CloseAiDatasetExportWindowAndCancel();
+                CloseTask26Windows(closeStats: true);
                 CloseMemoTilesWithoutFlush();
                 CloseCodexWindowWithoutFlush();
                 return;
@@ -655,6 +794,9 @@ public sealed class WriterWindow : Window
             CloseAiAskBookWindowAndCancel();
             CloseAiConsistencyWindowAndCancel();
             CloseAiDatasetExportWindowAndCancel();
+            CloseTask26Windows(closeStats: true);
+            focusTimer.Stop();
+            SaveWritingStatsNow();
             CaptureCurrentEntryViewState();
             SaveWorkspaceStateNow();
             CloseMemoTilesWithoutFlush();
@@ -679,6 +821,20 @@ public sealed class WriterWindow : Window
             aiAskBookMenuItem.Header = T("Ai22.Menu.AskBook");
             aiConsistencyMenuItem.Header = T("Ai22.Menu.Consistency");
             aiDatasetExportMenuItem.Header = T("Ai23.Menu.DatasetExport");
+            findMenuItem.Header = T("Find.Menu");
+            snapshotMenuItem.Header = T("Snap.Menu");
+            statsMenuItem.Header = T("Stats.Menu");
+            findButton.Content = T("Find.ToolbarButton");
+            snapshotButton.Content = T("Snap.ToolbarButton");
+            timelineMenuItem.Header = T("Tl.Menu");
+            timelineButton.Content = T("Tl.ToolbarButton");
+            statsTodayButton.ToolTip = T("Stats.FooterTip");
+            focusTimerButton.ToolTip = T("Stats.FooterTip");
+            UpdateFooterStats();
+            findReplaceWindow?.ApplyLanguage();
+            snapshotWindow?.ApplyLanguage();
+            writingStatsWindow?.ApplyLanguage();
+            timelineWindow?.ApplyLanguage();
             UpdateDeleteActions();
         });
         localizer.Capture(this);
@@ -687,6 +843,8 @@ public sealed class WriterWindow : Window
         {
             debounce.Stop();
             stateSaveDebounce.Stop();
+            statsSaveDebounce.Stop();
+            focusTimer.Stop();
             Localization.Changed -= OnLanguageChanged;
         };
         status.Text = T("W.StatusChooseBook");
@@ -1250,7 +1408,15 @@ public sealed class WriterWindow : Window
             count == 0 ? T("W.SettingsEmpty") : T("W.SettingsTotal", count);
     }
 
-    private static ListCollectionView CreateChapterView(Book book) => new(book.Entries);
+    private static ListCollectionView CreateChapterView(Book book)
+    {
+        var view = new ListCollectionView(book.Entries);
+        if (VolumeOutlineModel.HasVolumes(book))
+        {
+            view.GroupDescriptions.Add(new VolumeGroupDescription(book));
+        }
+        return view;
+    }
     private static ListCollectionView CreateSettingView(Book book)
     {
         var view = new ListCollectionView(book.Entries);
@@ -1307,6 +1473,7 @@ public sealed class WriterWindow : Window
         CloseAiAskBookWindowAndCancel();
         CloseAiConsistencyWindowAndCancel();
         CloseAiDatasetExportWindowAndCancel();
+        CloseTask26Windows(closeStats: false);
         knowledgeWindow?.Close();
         knowledgeWindow = null;
         // A clean map editor belongs to the old book; close it before the rail switches books.
@@ -1343,6 +1510,9 @@ public sealed class WriterWindow : Window
             targetEntry ??= currentBook.Entries.FirstOrDefault(entry => entry.Kind == "章节");
         }
         ShowEntry(targetEntry);
+        writingStatsWindow?.LoadGoalInputs();
+        writingStatsWindow?.RefreshView();
+        UpdateFooterStats();
         if (!restoringWorkspace) ScheduleWorkspaceStateSave();
     }
     private void SelectChapter()
@@ -1423,6 +1593,9 @@ public sealed class WriterWindow : Window
         }
 
         UpdateCount();
+        ResetTrackedChapterWords();
+        UpdateBookTotalWords();
+        outlinePanel.SetChapter(entry);
         UpdateNavigation();
         UpdateSelectionActionState();
     }
@@ -1458,10 +1631,25 @@ public sealed class WriterWindow : Window
         if (loading || currentEntry == null) return;
         currentEntry.Title = string.IsNullOrWhiteSpace(title.Text) ? "未命名" : title.Text;
         currentEntry.Text = editor.Text; dirty = true; status.Text = T("W.StatusUnsaved");
-        if (currentEntry.Kind == "章节" && currentBook != null) lastChapters[currentBook.Id] = currentEntry.Id;
+        if (currentEntry.Kind == "章节" && currentBook != null)
+        {
+            lastChapters[currentBook.Id] = currentEntry.Id;
+            TrackChapterWordDelta(currentBook.Id, currentEntry.Text);
+        }
         debounce.Stop(); debounce.Start(); UpdateCount();
     }
-    private void UpdateCount() => count.Text = currentEntry == null ? "" : T("W.Count", editor.Text.Count(c => !char.IsWhiteSpace(c)));
+    private void UpdateCount()
+    {
+        count.Text = currentEntry == null ? "" : T("W.Count", editor.Text.Count(c => !char.IsWhiteSpace(c)));
+        UpdateBookTotalWords();
+    }
+
+    private void UpdateBookTotalWords()
+    {
+        bookTotalWords.Text = currentBook == null
+            ? ""
+            : T("Vol.BookTotalWords", VolumeOutlineModel.GetBookWordCount(currentBook));
+    }
     private bool Save()
     {
         debounce.Stop();
@@ -1497,7 +1685,9 @@ public sealed class WriterWindow : Window
         try
         {
             store.Save(currentBook); dirty = false;
-            status.Text = T("W.StatusSaved", DateTime.Now.ToString("HH:mm:ss"), currentBook.Title); return true;
+            status.Text = T("W.StatusSaved", DateTime.Now.ToString("HH:mm:ss"), currentBook.Title);
+            TryCreateAutoSnapshot(currentBook, currentEntry);
+            return true;
         }
         catch (Exception ex) { status.Text = T("W.StatusSaveFailed", FormatSaveError(currentBook, ex)); return false; }
     }
@@ -2237,6 +2427,7 @@ public sealed class WriterWindow : Window
             return;
         }
         deletedBooks.Add(book.Id);
+        CloseTask26Windows(closeStats: false);
         lastChapters.Remove(book.Id);
         characterTypesByBook.Remove(book.Id);
         aiPanel.RemoveBookSession(book.Id);
@@ -2296,6 +2487,8 @@ public sealed class WriterWindow : Window
         ScheduleWorkspaceStateSave();
         ClearMapSelection();
         UpdateCount();
+        UpdateBookTotalWords();
+        outlinePanel.SetChapter(null);
         UpdateNavigation();
         UpdateSelectionActionState();
         status.Text = T("W.StatusChooseBook");
@@ -2379,7 +2572,8 @@ public sealed class WriterWindow : Window
     {
         if (currentBook == null) { Notify(T("W.SelectBookFirst")); return; }
         if (mapEditor != null) { mapEditor.Activate(); return; }
-        var editor = new MapEditorWindow(currentBook, store, MapSaved, OpenKnowledgeCard, id => OpenCodexWindow(id))
+        var editor = new MapEditorWindow(currentBook, store, MapSaved, OpenKnowledgeCard, id => OpenCodexWindow(id),
+            (mapId, markerId) => OpenTimelineWindow(filterMarkerId: markerId))
         {
             Owner = this
         };
@@ -2836,7 +3030,7 @@ public sealed class WriterWindow : Window
             Notify(T("W.NoExportChapters"));
             return;
         }
-        ExportText(ManuscriptText.FormatBook(currentBook.Entries), T("W.WholeBookFileName"));
+        ExportText(ManuscriptText.FormatBook(currentBook), T("W.WholeBookFileName"));
     }
     private void ExportText(string text, string fileName)
     {
@@ -2913,6 +3107,7 @@ public sealed class WriterWindow : Window
                 JumpReturnKind.Memo => "W.ReturnToMemo",
                 JumpReturnKind.AiReview => "W.ReturnToAiReview",
                 JumpReturnKind.AiComicScript => "W.ReturnToAiComic",
+                JumpReturnKind.Timeline => "W.ReturnToTimeline",
                 _ => "W.ReturnToCharacter"
             };
             returnToSourceButton.Content = T(key);
@@ -3111,6 +3306,14 @@ public sealed class WriterWindow : Window
             return;
         }
 
+        if (target.Kind == JumpReturnKind.Timeline)
+        {
+            Guid evId = target.TargetId;
+            ClearJumpReturn();
+            OpenTimelineWindow(selectEventId: evId);
+            return;
+        }
+
         if (target.Kind == JumpReturnKind.Memo)
         {
             if (MemoModel.Find(book, target.TargetId) is not { Deleted: false } &&
@@ -3164,6 +3367,7 @@ public sealed class WriterWindow : Window
             JumpReturnKind.Memo => "W.ReturnToMemo",
             JumpReturnKind.AiReview => "W.ReturnToAiReview",
             JumpReturnKind.AiComicScript => "W.ReturnToAiComic",
+            JumpReturnKind.Timeline => "W.ReturnToTimeline",
             _ => "W.ReturnToCharacter"
         };
         returnToSourceButton.Content = T(key);
@@ -3357,7 +3561,599 @@ public sealed class WriterWindow : Window
         }
     }
 
-    private enum JumpReturnKind { Memo, Character, CharacterWindow, AiReview, AiComicScript }
+    private sealed class VolumeGroupDescription(Book book) : System.ComponentModel.GroupDescription
+    {
+        public override object GroupNameFromItem(object item, int level, System.Globalization.CultureInfo culture)
+            => item is Entry entry ? VolumeOutlineModel.GetVolumeGroupKey(book, entry) : "__ungrouped__";
+    }
+
+    public Button NewVolumeButton => newVolume;
+    public Button OutlineToggleButton => outlineToggle;
+    public ChapterOutlinePanel OutlinePanel => outlinePanel;
+    public TextBlock BookTotalWordsText => bookTotalWords;
+    public bool IsOutlineVisible => outlineVisible;
+
+    public void ToggleOutlinePanel(bool? show = null)
+    {
+        outlineVisible = show ?? !outlineVisible;
+        outlineSplitter.Visibility = outlineVisible ? Visibility.Visible : Visibility.Collapsed;
+        outlinePanel.Visibility = outlineVisible ? Visibility.Visible : Visibility.Collapsed;
+        if (outlineVisible)
+        {
+            outlineSplitColumn.Width = new GridLength(5);
+            outlineColumn.Width = new GridLength(250);
+            outlinePanel.SetChapter(currentEntry);
+        }
+        else
+        {
+            outlinePanel.FlushPendingSynopsis();
+            outlineSplitColumn.Width = new GridLength(0);
+            outlineColumn.Width = new GridLength(0);
+        }
+    }
+
+    public BookVolume? CreateVolumeForCurrentBook(string? volumeTitle)
+    {
+        if (currentBook == null) return null;
+        BookVolume vol = VolumeOutlineModel.CreateVolume(currentBook, volumeTitle);
+        dirty = true;
+        Save();
+        RebuildChapterView();
+        return vol;
+    }
+
+    public bool RenameVolumeForCurrentBook(Guid volumeId, string newTitle)
+    {
+        if (currentBook == null) return false;
+        if (!VolumeOutlineModel.RenameVolume(currentBook, volumeId, newTitle)) return false;
+        dirty = true;
+        Save();
+        RebuildChapterView();
+        return true;
+    }
+
+    public bool DeleteVolumeForCurrentBook(Guid volumeId)
+    {
+        if (currentBook == null) return false;
+        if (!VolumeOutlineModel.DeleteVolume(currentBook, volumeId)) return false;
+        dirty = true;
+        Save();
+        RebuildChapterView();
+        return true;
+    }
+
+    public bool AssignChapterToVolumeForCurrentBook(Entry chapter, Guid? volumeId)
+    {
+        if (currentBook == null) return false;
+        if (!VolumeOutlineModel.AssignChapterToVolume(currentBook, chapter, volumeId)) return false;
+        dirty = true;
+        Save();
+        RebuildChapterView(chapter);
+        return true;
+    }
+
+    private void RebuildChapterView(Entry? keepSelected = null)
+    {
+        Entry? target = keepSelected ?? currentEntry;
+        loading = true;
+        try
+        {
+            chapters.ItemsSource = currentBook == null ? null : CreateChapterView(currentBook);
+            ApplyChapterFilter(chapterSearchActive ? chapterQuery : "");
+            if (target is { Kind: "章节" } && chapters.ItemsSource is ListCollectionView view && view.Contains(target))
+                chapters.SelectedItem = target;
+            UpdateBookTotalWords();
+        }
+        finally
+        {
+            loading = false;
+        }
+        UpdateNavigation();
+    }
+
+    private void PromptCreateVolume()
+    {
+        if (currentBook == null) { Notify(T("W.SelectBookFirst")); return; }
+        string defaultName = T("Vol.DefaultTitle", (currentBook.Volumes?.Count ?? 0) + 1);
+        string? name = Ask(T("Vol.PromptTitle"), defaultName);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        CreateVolumeForCurrentBook(name);
+    }
+
+    private void PromptRenameVolume(Guid volumeId)
+    {
+        if (currentBook == null) return;
+        BookVolume? vol = VolumeOutlineModel.FindVolume(currentBook, volumeId);
+        if (vol == null) return;
+        string? name = Ask(T("Vol.PromptTitle"), vol.Title);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        RenameVolumeForCurrentBook(volumeId, name);
+    }
+
+    private void ConfirmDeleteVolume(Guid volumeId)
+    {
+        if (currentBook == null) return;
+        BookVolume? vol = VolumeOutlineModel.FindVolume(currentBook, volumeId);
+        if (vol == null) return;
+        if (MessageBox.Show(this, T("Vol.DeleteConfirm", vol.Title), T("Vol.Delete"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        DeleteVolumeForCurrentBook(volumeId);
+    }
+
+    private void AddChapterInVolume(Guid? volumeId)
+    {
+        if (currentBook == null) return;
+        NewChapter();
+        if (currentEntry is { Kind: "章节" } entry && volumeId != null)
+            AssignChapterToVolumeForCurrentBook(entry, volumeId);
+    }
+
+    private void ConfigureChapterGroupingAndDragDrop()
+    {
+        chapters.AllowDrop = true;
+        chapters.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            chapterDragStart = e.GetPosition(chapters);
+            draggedChapter = FindAncestorDataContext<Entry>(e.OriginalSource as DependencyObject);
+        };
+        chapters.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || draggedChapter is not { Kind: "章节" }) return;
+            Vector diff = e.GetPosition(chapters) - chapterDragStart;
+            if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+                Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+            {
+                Entry toDrag = draggedChapter;
+                draggedChapter = null;
+                DragDrop.DoDragDrop(chapters, new DataObject(typeof(Entry), toDrag), DragDropEffects.Move);
+            }
+        };
+        chapters.DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(typeof(Entry)) ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        };
+        chapters.Drop += (_, e) =>
+        {
+            if (currentBook == null || !e.Data.GetDataPresent(typeof(Entry))) return;
+            if (e.Data.GetData(typeof(Entry)) is not Entry source || source.Kind != "章节") return;
+            Entry? target = FindAncestorDataContext<Entry>(e.OriginalSource as DependencyObject);
+            if (target == null || target.Kind != "章节" || ReferenceEquals(source, target)) return;
+
+            VolumeOutlineModel.ReorderChapter(currentBook, source, target, insertAfter: true);
+            dirty = true;
+            Save();
+            RebuildChapterView(source);
+            e.Handled = true;
+        };
+
+        var chapterMenu = new ContextMenu();
+        chapterMenu.Opened += (_, _) => RebuildChapterContextMenu(chapterMenu);
+        chapters.ContextMenu = chapterMenu;
+
+        var groupStyle = new GroupStyle
+        {
+            ContainerStyle = BuildVolumeGroupContainerStyle()
+        };
+        chapters.GroupStyle.Add(groupStyle);
+    }
+
+    private void RebuildChapterContextMenu(ContextMenu menu)
+    {
+        menu.Items.Clear();
+        if (currentBook == null || chapters.SelectedItem is not Entry chapter || chapter.Kind != "章节") return;
+
+        var moveSub = new MenuItem { Header = T("Vol.MoveChapterTo") };
+        if (currentBook.Volumes != null)
+        {
+            foreach (BookVolume vol in currentBook.Volumes)
+            {
+                Guid capturedId = vol.Id;
+                var item = new MenuItem { Header = vol.Title, IsChecked = chapter.VolumeId == capturedId };
+                item.Click += (_, _) => AssignChapterToVolumeForCurrentBook(chapter, capturedId);
+                moveSub.Items.Add(item);
+            }
+        }
+        var ungrouped = new MenuItem { Header = T("Vol.Ungrouped"), IsChecked = chapter.VolumeId == null };
+        ungrouped.Click += (_, _) => AssignChapterToVolumeForCurrentBook(chapter, null);
+        moveSub.Items.Add(ungrouped);
+        menu.Items.Add(moveSub);
+        var snapItem = new MenuItem { Header = T("Snap.ContextMenu") };
+        snapItem.Click += (_, _) => OpenChapterSnapshotWindow(chapter);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(snapItem);
+    }
+
+    private Style BuildVolumeGroupContainerStyle()
+    {
+        var style = new Style(typeof(GroupItem));
+        var template = new ControlTemplate(typeof(GroupItem));
+        var expanderFactory = new FrameworkElementFactory(typeof(Expander));
+        expanderFactory.SetValue(Expander.IsExpandedProperty, true);
+        expanderFactory.SetValue(Control.PaddingProperty, new Thickness(0, 2, 0, 2));
+        expanderFactory.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
+        expanderFactory.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is not Expander exp || exp.DataContext is not CollectionViewGroup grp || currentBook == null) return;
+            string key = grp.Name as string ?? "__ungrouped__";
+            if (Guid.TryParseExact(key, "N", out Guid volId))
+            {
+                BookVolume? vol = VolumeOutlineModel.FindVolume(currentBook, volId);
+                if (vol != null)
+                {
+                    VolumeStats stats = VolumeOutlineModel.GetVolumeStats(currentBook, vol.Id);
+                    exp.Header = $"{vol.Title}  ({T("Vol.StatsFormat", stats.ChapterCount, stats.WordCount)})";
+                    exp.IsExpanded = !vol.Collapsed;
+                    exp.Expanded += (_, _) => { vol.Collapsed = false; dirty = true; debounce.Stop(); debounce.Start(); };
+                    exp.Collapsed += (_, _) => { vol.Collapsed = true; dirty = true; debounce.Stop(); debounce.Start(); };
+
+                    var volMenu = new ContextMenu();
+                    var addCh = new MenuItem { Header = T("Vol.AddChapterHere") };
+                    addCh.Click += (_, _) => AddChapterInVolume(vol.Id);
+                    var ren = new MenuItem { Header = T("Vol.Rename") };
+                    ren.Click += (_, _) => PromptRenameVolume(vol.Id);
+                    var up = new MenuItem { Header = T("Vol.MoveUp") };
+                    up.Click += (_, _) => { if (VolumeOutlineModel.MoveVolume(currentBook, vol.Id, -1)) { dirty = true; Save(); RebuildChapterView(); } };
+                    var down = new MenuItem { Header = T("Vol.MoveDown") };
+                    down.Click += (_, _) => { if (VolumeOutlineModel.MoveVolume(currentBook, vol.Id, 1)) { dirty = true; Save(); RebuildChapterView(); } };
+                    var del = new MenuItem { Header = T("Vol.Delete") };
+                    del.Click += (_, _) => ConfirmDeleteVolume(vol.Id);
+                    volMenu.Items.Add(addCh);
+                    volMenu.Items.Add(ren);
+                    volMenu.Items.Add(up);
+                    volMenu.Items.Add(down);
+                    volMenu.Items.Add(new Separator());
+                    volMenu.Items.Add(del);
+                    exp.ContextMenu = volMenu;
+                    return;
+                }
+            }
+
+            VolumeStats ugStats = VolumeOutlineModel.GetVolumeStats(currentBook, null);
+            exp.Header = $"{T("Vol.Ungrouped")}  ({T("Vol.StatsFormat", ugStats.ChapterCount, ugStats.WordCount)})";
+        }));
+        expanderFactory.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+        template.VisualTree = expanderFactory;
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        return style;
+    }
+
+    private static T? FindAncestorDataContext<T>(DependencyObject? start) where T : class
+    {
+        DependencyObject? cur = start;
+        while (cur != null)
+        {
+            if (cur is FrameworkElement fe && fe.DataContext is T match)
+                return match;
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+        return null;
+    }
+
+    // ── Task 26: Find & Replace, Chapter Snapshots & Diff, Writing Stats & Focus Timer ──
+
+    internal FindReplaceWindow? OpenFindReplaceWindow(bool focusReplace = false)
+    {
+        if (currentBook == null) { Notify(T("Find.NoBook")); return null; }
+        if (findReplaceWindow != null)
+        {
+            findReplaceWindow.Activate();
+            if (focusReplace) findReplaceWindow.FocusReplace();
+            else findReplaceWindow.FocusQuery(editor.SelectedText.Length is > 0 and < 120 ? editor.SelectedText : null);
+            return findReplaceWindow;
+        }
+
+        var win = new FindReplaceWindow(
+            currentBook,
+            () => currentEntry is { Kind: "章节" } ch ? ch : null,
+            NavigateToFindMatch,
+            OnFindTextReplaced,
+            () => Save())
+        {
+            Owner = this
+        };
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(findReplaceWindow, win))
+                findReplaceWindow = null;
+        };
+        findReplaceWindow = win;
+        win.Show();
+        if (focusReplace) win.FocusReplace();
+        else win.FocusQuery(editor.SelectedText.Length is > 0 and < 120 ? editor.SelectedText : null);
+        return win;
+    }
+
+    private void NavigateToFindMatch(Entry entry, int startOffset, int length)
+    {
+        if (currentBook == null || !currentBook.Entries.Contains(entry)) return;
+        if (!ReferenceEquals(currentEntry, entry))
+        {
+            if (!Save()) return;
+            ShowEntry(entry, restoreViewState: false);
+        }
+        if (startOffset >= 0 && startOffset <= editor.Text.Length)
+        {
+            int safeLen = Math.Clamp(length, 0, editor.Text.Length - startOffset);
+            editor.Focus();
+            editor.Select(startOffset, safeLen);
+            int line = editor.GetLineIndexFromCharacterIndex(startOffset);
+            if (line >= 0) editor.ScrollToLine(line);
+        }
+    }
+
+    private void OnFindTextReplaced(IReadOnlyCollection<Guid> entryIds)
+    {
+        if (currentEntry != null && entryIds.Contains(currentEntry.Id))
+        {
+            loading = true;
+            editor.Text = currentEntry.Text;
+            loading = false;
+            ResetTrackedChapterWords();
+            UpdateCount();
+        }
+        dirty = true;
+        UpdateBookTotalWords();
+        UpdateFooterStats();
+        writingStatsWindow?.RefreshView();
+    }
+
+    internal ChapterSnapshotWindow? OpenChapterSnapshotWindow(Entry? chapterOverride = null)
+    {
+        if (currentBook == null) { Notify(T("Find.NoBook")); return null; }
+        Entry? target = chapterOverride ?? (currentEntry is { Kind: "章节" } ch ? ch : null);
+        if (target == null || target.Kind != "章节") { Notify(T("Snap.SelectChapterFirst")); return null; }
+
+        if (snapshotWindow != null)
+        {
+            snapshotWindow.Close();
+            snapshotWindow = null;
+        }
+
+        var win = new ChapterSnapshotWindow(
+            currentBook,
+            target,
+            store.SnapshotsRoot,
+            OnSnapshotRestored)
+        {
+            Owner = this
+        };
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(snapshotWindow, win))
+                snapshotWindow = null;
+        };
+        snapshotWindow = win;
+        win.Show();
+        return win;
+    }
+
+    private void OnSnapshotRestored(Entry restoredChapter)
+    {
+        if (ReferenceEquals(currentEntry, restoredChapter))
+        {
+            loading = true;
+            title.Text = restoredChapter.Title;
+            editor.Text = restoredChapter.Text;
+            loading = false;
+            ResetTrackedChapterWords();
+            UpdateCount();
+        }
+        dirty = true;
+        Save();
+        UpdateBookTotalWords();
+        UpdateFooterStats();
+        writingStatsWindow?.RefreshView();
+    }
+
+    internal WritingStatsWindow OpenWritingStatsWindow()
+    {
+        if (writingStatsWindow != null)
+        {
+            writingStatsWindow.Activate();
+            writingStatsWindow.LoadGoalInputs();
+            writingStatsWindow.RefreshView();
+            return writingStatsWindow;
+        }
+
+        var win = new WritingStatsWindow(
+            writingStats,
+            focusTimerState,
+            () => currentBook,
+            SaveWritingStatsNow,
+            OnFocusTimerStateChanged)
+        {
+            Owner = this
+        };
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(writingStatsWindow, win))
+                writingStatsWindow = null;
+        };
+        writingStatsWindow = win;
+        win.Show();
+        return win;
+    }
+
+    private void CloseTask26Windows(bool closeStats)
+    {
+        if (findReplaceWindow != null)
+        {
+            findReplaceWindow.Close();
+            findReplaceWindow = null;
+        }
+        if (snapshotWindow != null)
+        {
+            snapshotWindow.Close();
+            snapshotWindow = null;
+        }
+        if (closeStats && writingStatsWindow != null)
+        {
+            writingStatsWindow.Close();
+            writingStatsWindow = null;
+        }
+        if (timelineWindow != null)
+        {
+            timelineWindow.Close();
+            timelineWindow = null;
+        }
+    }
+
+    internal TimelineWindow? OpenTimelineWindow(Guid? selectEventId = null, Guid? filterMarkerId = null)
+    {
+        if (currentBook == null) { Notify(T("W.SelectBookFirst")); return null; }
+        if (timelineWindow != null)
+        {
+            timelineWindow.Activate();
+            timelineWindow.RefreshReferenceCombos();
+            if (filterMarkerId is { } mid) timelineWindow.FilterByMarker(mid);
+            else timelineWindow.ReloadEvents(selectEventId);
+            return timelineWindow;
+        }
+
+        var win = new TimelineWindow(
+            currentBook,
+            () => { dirty = true; return Save(); },
+            (chapterId, excerpt, eventId) => JumpToSource(
+                chapterId, excerpt, null, null,
+                new JumpReturnTarget(currentBook.Id, JumpReturnKind.Timeline, eventId)),
+            OpenMapAtMarker,
+            id => OpenCharacterGraphAtEvent(id))
+        {
+            Owner = this
+        };
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(timelineWindow, win))
+                timelineWindow = null;
+        };
+        timelineWindow = win;
+        if (filterMarkerId is { } fmid) win.FilterByMarker(fmid);
+        else if (selectEventId is { } seid) win.SelectEventById(seid);
+        win.Show();
+        return win;
+    }
+
+    internal CharacterGraphWindow? OpenCharacterGraphAtEvent(Guid eventId)
+    {
+        if (currentBook == null) return null;
+        var graphWin = new CharacterGraphWindow(currentBook, null, store.WorkspaceStatePath)
+        {
+            Owner = this,
+            OpenCard = id => OpenCharacterEditor(id),
+            SaveRequested = () => SaveMemoDraft()
+        };
+        graphWin.Show();
+        graphWin.FocusTimelineEvent(eventId);
+        return graphWin;
+    }
+
+    private void ResetTrackedChapterWords()
+    {
+        lastTrackedChapterWords = currentEntry is { Kind: "章节" } ch
+            ? (ch.Text ?? "").Count(c => !char.IsWhiteSpace(c))
+            : 0;
+    }
+
+    private void TrackChapterWordDelta(Guid bookId, string text)
+    {
+        int currentWords = (text ?? "").Count(c => !char.IsWhiteSpace(c));
+        int delta = currentWords - lastTrackedChapterWords;
+        lastTrackedChapterWords = currentWords;
+        if (delta == 0) return;
+
+        WritingStatsStore.RecordDelta(writingStats, bookId, delta, DateOnly.FromDateTime(DateTime.Now));
+        if (delta > 0)
+            focusTimerState.RecordWordsAdded(delta);
+
+        ScheduleWritingStatsSave();
+        UpdateFooterStats();
+        writingStatsWindow?.RefreshView();
+    }
+
+    private void TryCreateAutoSnapshot(Book book, Entry? entry)
+    {
+        if (entry == null || entry.Kind != "章节") return;
+        DateTimeOffset now = DateTimeOffset.Now;
+        if (lastAutoSnapshotAt.TryGetValue(entry.Id, out DateTimeOffset last) &&
+            (now - last).TotalMinutes < 5)
+            return;
+
+        try
+        {
+            ChapterSnapshot? snap = ChapterSnapshotStore.CreateSnapshot(
+                store.SnapshotsRoot, book.Id, entry, "", isAuto: true);
+            if (snap != null)
+                lastAutoSnapshotAt[entry.Id] = now;
+        }
+        catch
+        {
+            // Non-fatal: auto-snapshot failure must never block manuscript saving.
+        }
+    }
+
+    private void OnFocusTimerStateChanged()
+    {
+        if (focusTimerState.Status == FocusTimerStatus.Running)
+            focusTimer.Start();
+        else
+            focusTimer.Stop();
+        UpdateFooterStats();
+    }
+
+    private void OnFocusTimerTick()
+    {
+        bool completed = focusTimerState.Tick(1);
+        if (focusTimerState.Status is FocusTimerStatus.Running or FocusTimerStatus.Completed)
+        {
+            WritingStatsStore.RecordFocusSeconds(writingStats, 1, DateOnly.FromDateTime(DateTime.Now));
+            if (focusTimerState.ElapsedSeconds % 15 == 0 || completed)
+                ScheduleWritingStatsSave();
+        }
+        if (completed)
+        {
+            focusTimer.Stop();
+            SaveWritingStatsNow();
+            status.Text = T("Stats.FocusCompleted", focusTimerState.SessionWordsAdded);
+        }
+        UpdateFooterStats();
+        writingStatsWindow?.RefreshView();
+    }
+
+    private void UpdateFooterStats()
+    {
+        if (statsTodayText == null) return;
+        int bookTotal = currentBook != null ? VolumeOutlineModel.GetBookWordCount(currentBook) : 0;
+        WritingStatsSummary summary = WritingStatsStore.GetSummary(
+            writingStats, currentBook?.Id, bookTotal, DateOnly.FromDateTime(DateTime.Now));
+        statsTodayText.Text = T("Stats.FooterToday", summary.TodayAddedWords, summary.DailyGoalWords);
+        statsTodayProgress.Value = summary.DailyProgress;
+        focusTimerCapsuleText.Text = focusTimerState.Status is FocusTimerStatus.Running or FocusTimerStatus.Paused
+            ? T("Stats.FooterFocusRunning", focusTimerState.FormatDisplay())
+            : T("Stats.FooterFocusIdle");
+    }
+
+    private void ScheduleWritingStatsSave()
+    {
+        statsSaveDebounce.Stop();
+        statsSaveDebounce.Start();
+    }
+
+    private void SaveWritingStatsNow()
+    {
+        statsSaveDebounce.Stop();
+        try
+        {
+            WritingStatsStore.Save(store.WritingStatsPath, writingStats);
+        }
+        catch
+        {
+            // Non-fatal: stats persistence must never block manuscript saving or exit.
+        }
+    }
+
+    private enum JumpReturnKind { Memo, Character, CharacterWindow, AiReview, AiComicScript, Timeline }
     private sealed record JumpReturnTarget(Guid BookId, JumpReturnKind Kind, Guid TargetId);
     private enum RightSection { Memo, Character, Ai }
 }

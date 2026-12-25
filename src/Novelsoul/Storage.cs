@@ -9,6 +9,23 @@ namespace Novelsoul;
 public sealed record TrashEntry(
     Guid BookId, string BookPath, string Folder, string Title, int ChapterCount,
     DateTimeOffset DeletedAt, long Size);
+/// <summary>One plot beat card attached to a chapter's outline.</summary>
+public sealed class ChapterBeat
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public bool Done { get; set; }
+}
+
+/// <summary>One volume grouping chapters inside a book (optional, backward-compatible).</summary>
+public sealed class BookVolume
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "第一卷";
+    public bool Collapsed { get; set; }
+}
+
 public sealed class Entry : INotifyPropertyChanged
 {
     private string title = "未命名";
@@ -27,6 +44,15 @@ public sealed class Entry : INotifyPropertyChanged
         }
     }
     [JsonRequired] public string Text { get; set; } = "";
+    /// <summary>Optional owning volume ID for two-level Volume -> Chapter organization.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? VolumeId { get; set; }
+    /// <summary>Optional chapter synopsis/outline summary shown in the split outline panel.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Synopsis { get; set; }
+    /// <summary>Optional ordered plot beat cards for this chapter.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ChapterBeat>? Beats { get; set; }
     public override string ToString() => $"[{Kind}] {Title}";
 }
 public sealed class Book : INotifyPropertyChanged
@@ -59,10 +85,18 @@ public sealed class Book : INotifyPropertyChanged
     /// <summary>Per-book codex folder hierarchy. Null until the book uses custom/materialized folders.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<CodexFolder>? CodexFolders { get; set; }
+    /// <summary>Optional ordered list of volumes grouping chapters. Null for legacy flat books.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<BookVolume>? Volumes { get; set; }
+    /// <summary>Optional per-book global story timeline and character/relation evolution records.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorldTimeline? Timeline { get; set; }
     public KnowledgeBase EnsureKnowledge() => Knowledge ??= new KnowledgeBase();
     public NovelMap EnsureMap() => Map ??= new NovelMap();
     public List<Memo> EnsureMemos() => Memos ??= new List<Memo>();
     public List<CodexFolder> EnsureCodexFolders() => CodexFolders ??= new List<CodexFolder>();
+    public List<BookVolume> EnsureVolumes() => Volumes ??= new List<BookVolume>();
+    public WorldTimeline EnsureTimeline() => Timeline ??= new WorldTimeline();
     public Entry? AdjacentChapter(Entry chapter, int direction)
     {
         if (chapter.Kind != "章节" || direction is not (-1 or 1)) return null;
@@ -89,10 +123,14 @@ public sealed class BookStore
     public string TrashRoot { get; }
     /// <summary>Shared local map template library, kept beside <see cref="Root"/> and created lazily.</summary>
     public string MapTemplateRoot { get; }
+    /// <summary>Per-chapter history snapshots directory, deliberately kept beside <see cref="Root"/> and created lazily.</summary>
+    public string SnapshotsRoot { get; }
     /// <summary>Workspace UI &amp; reading-position state file path, isolated per shelf.</summary>
     public string WorkspaceStatePath { get; }
     /// <summary>Local AI (Ollama) configuration file path, isolated per shelf and never stored inside books.</summary>
     public string AiSettingsPath { get; }
+    /// <summary>Daily writing stats &amp; goals file path, isolated per shelf and never stored inside books.</summary>
+    public string WritingStatsPath { get; }
     /// <summary>Path of the exact pre-upgrade copy written by the most recent version upgrade save.</summary>
     public string? LastUpgradeBackup { get; private set; }
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
@@ -106,6 +144,8 @@ public sealed class BookStore
             trashRoot ?? Path.Combine(parent, "Trash"));
         MapTemplateRoot = Path.TrimEndingDirectorySeparator(
             Path.Combine(parent, "MapTemplates"));
+        SnapshotsRoot = Path.TrimEndingDirectorySeparator(
+            Path.Combine(parent, "Snapshots"));
         bool isBooksFolder = string.Equals(Path.GetFileName(Root), "Books", StringComparison.OrdinalIgnoreCase);
         WorkspaceStatePath = isBooksFolder
             ? Path.Combine(parent, "workspace-state.json")
@@ -113,6 +153,9 @@ public sealed class BookStore
         AiSettingsPath = isBooksFolder
             ? Path.Combine(parent, "ai-settings.json")
             : Path.Combine(Root, "ai-settings.json");
+        WritingStatsPath = isBooksFolder
+            ? Path.Combine(parent, "writing-stats.json")
+            : Path.Combine(Root, "writing-stats.json");
         // Create lazily in Delete/TemplateStore: unavailable sibling folders must not block
         // startup or normal reading/writing of the book shelf.
     }
@@ -274,7 +317,8 @@ public sealed class BookStore
             string fileName = Path.GetFileName(path);
             if (string.Equals(fileName, "settings.json", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(fileName, "workspace-state.json", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fileName, "ai-settings.json", StringComparison.OrdinalIgnoreCase))
+                string.Equals(fileName, "ai-settings.json", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "writing-stats.json", StringComparison.OrdinalIgnoreCase))
                 continue;
             try
             {

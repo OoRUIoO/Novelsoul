@@ -18,7 +18,13 @@
 - **一键编译发布脚本**：`build-and-publish.cmd`
 - **历史版本归档**：`_历史版本存档\`（所有旧 `day*`、`task-01..12`、旧压缩包均已移入此处，**不要再去改里面的东西**）
 - **开发参考规范**：`AGENTS.md`
-- **中长期总路线图（第五至第十一阶段）**：`docs\ROADMAP-v2.md`
+- **中长期总路线图（第五至第十一阶段 · v2.0 已收官）**：`docs\ROADMAP-v2.md`
+- **v3.0 总路线图（第十二至第十五阶段 · 规划完成）**：`docs\ROADMAP-v3.md`
+- **第十二阶段（已完成 · v3.0）**：`docs\DSH-Task-24-MultiAiProviders.md`
+- **第十三阶段（已完成 · v3.0 卷 → 章与章纲节拍板）**：`docs\DSH-Task-25-VolumeAndOutline.md`
+- **第十四阶段（已完成 · v3.0 查找替换、快照与码字统计）**：`docs\DSH-Task-26-FindSnapshotStats.md`
+- **第十五阶段（已完成 · v3.0 收官 · 全局时间轴与角色演化）**：`docs\DSH-Task-27-TimelineAndEvolution.md`
+- **当前状态**：v2.0（第 1~11 阶段）与 v3.0（第 12~15 阶段）已全部完成并收官。
 
 ### 重要环境避坑提示
 1. **为什么之前迁移到 `src\`**：原 `dsh-work\task-12` 目录树带有 `Mandatory Label\Low Mandatory Level` 和 `DENY` ACL，导致里面的 `.exe` 写任何目录都报 `Access is denied`。新建目录 `src\` 和 `App\` 已彻底摆脱该问题，以后**绝对不要把构建产物放回 `_历史版本存档` 或旧目录**。
@@ -95,14 +101,39 @@
       - **导出预览与自定义模型引导 UI（`AiDatasetExportWindow.cs`）**：接入主窗口「更多」菜单与 `AiSettingsDialog`；提供格式单选、5 类数据源勾选、实时计数与前 5 条样本预览、`Modelfile` 模板生成、4 步离线微调指引、空书保护以及切书/删书/关窗自动清理。
       - **免费公开发布前全量体检**：核查 3 个 `.csproj` 零第三方 NuGet 依赖、MIT 许可、系统字体、原创像素资产、公有领域示范书、无大模型权重；新增 `BookStore.TryCheckWritable` 启动只读目录友好提示；收口 `build-and-publish.cmd`、`pack-portable.cmd`、`.github/workflows/release.yml`、`docs\PORTABLE-QUICKSTART.txt` 及中/英/日三语 `README`。
 
-*(完整规划与硬件三档规格详见 `docs\ROADMAP-v2.md`)*
+14. **第十二阶段（已完成 ✅ · v3.0）**：多 AI 接口开放与统一调度层（API + 本机 CLI）
+    - 任务单：`docs\DSH-Task-24-MultiAiProviders.md`
+    - 核心成果：
+      - **零依赖密钥保护（`SecretProtector.cs`）**：直接 P/Invoke Win32 `crypt32.dll` DPAPI 加密本机 API Key，绝不写入书籍 `.json`；支持环境变量优先与回退（`OPENAI_API_KEY` / `DEEPSEEK_API_KEY` / `GEMINI_API_KEY`）。
+      - **多提供方预设（`AiSettings.cs` v2 向后兼容 v1）**：支持 `Ollama`、`OpenAiCompatible`（OpenAI/Codex/LM Studio/vLLM）、`DeepSeek`、`GeminiApi`、`CodexCli`、`GeminiCli`；旧 v1 `ai-settings.json` 自动无损迁移为默认 Ollama Profile。
+      - **统一适配器与路由（`AiProviders.cs` + `OllamaClient.cs`）**：OpenAI/DeepSeek SSE 流式与 `json_schema`→`json_object` 降级、Gemini `x-goog-api-key` 请求头鉴权（Key 不入 URL）、Codex CLI / Gemini CLI 隔离空临时目录 + `stdin` 传长文本 + 只读沙箱 + 取消立即终止进程树；全部 6 大 AI 技能与 `AiPanel` 无感复用并支持自定义大上下文预算；问书 RAG 在无 Embedding/CLI 预设下自动降级 BM25。
+      - **UI 与三语（`AiSettingsDialog.cs` + `AiPanel.cs` + `Strings.Task24.cs`）**：新增多预设管理（点击「新增预设」弹出菜单指定全部 6 类提供方）、动态表单与标题/文案切换（非 Ollama 预设不再残留「本地 Ollama」提示）、修复环境变量下划线显示、CLI 探测、一次性云端/CLI 隐私确认，以及右栏顶部快捷切换预设下拉框。
+15. **第十三阶段（已完成 ✅ · v3.0）**：长篇结构升级（卷 → 章两级目录与章纲节拍板）
+    - 任务单：`docs\DSH-Task-25-VolumeAndOutline.md`
+    - 核心成果：
+      - **向后兼容数据模型（`Storage.cs` + `VolumeOutlineModel.cs`）**：新增可选字段 `Book.Volumes`、`Entry.VolumeId`、`Entry.Synopsis`、`Entry.Beats`（全部 `WhenWritingNull`，旧书零破坏）；实现分卷增/改/删（删卷保留章节归入未分卷）/上下移、章节归卷与跨卷拖拽重排、卷与全书非空白字数统计、节拍卡 CRUD。
+      - **写作工作台 UI（`WriterWindow.cs` + `ChapterOutlinePanel.cs`）**：左栏新增「+ 卷」按钮、全书总字数显示与可折叠分组（`Expander` 记忆 + 右键菜单）；正文区新增「章纲」开关与 `GridSplitter` 分屏章纲/剧情节拍板（编辑梗概与节拍绝不修改 `Entry.Text`）；`AiContextBuilder` 在有章纲时自动附带「【本章章纲】」供讨论参考。
+      - **TXT 分卷导入导出（`TxtBookImporter.cs` + `ManuscriptText.cs`）**：自动识别独立卷标题行与卷前缀建卷归卷；导出全书 TXT 保留 `=== 卷名 ===` 结构，无卷书保持原样。
+16. **第十四阶段（已完成 ✅ · v3.0）**：沉浸写作增强（查找替换、快照与码字统计）
+    - 任务单：`docs\DSH-Task-26-FindSnapshotStats.md`
+    - 核心成果：
+      - **当前章/全书查找与替换（`FindReplaceModel.cs` + `FindReplaceWindow.cs`）**：仅搜索/替换 `Kind == "章节"` 章节（绝不误改旧设定），支持区分大小写、正则表达式（`500ms` 超时防 ReDoS + 零宽跳过 + 捕获组预览）、单处替换与全书替换确认、单书校验 `UndoReplace` 撤销恢复；接入 `Ctrl+F`/`Ctrl+H`、工具栏与「更多」菜单。
+      - **书架外章节历史快照与左右 Diff（`ChapterSnapshotStore.cs` + `ChapterSnapshotWindow.cs`）**：独立存于 `Snapshots\<bookId>\<entryId>\`（不污染 `Books` 目录与书籍 `.json`），支持自动去重与按章上限裁剪（保留全部手动快照）、损坏容错、`Save()` 后 ≥5 分钟自动快照、恢复前自动创建保护快照、以及 LCS 行级左右并排对比与“仅显示差异”。
+      - **本地码字统计与专注计时（`WritingStatsModel.cs` + `WritingStatsWindow.cs`）**：统计数据独立存于 `writing-stats.json`（`BookStore.Load` 自动跳过），支持正向增量（删除不倒扣、切换/替换/回退重置基线防误计）、按书分账与目标进度条、连续码字天数、近 14 天柱状图、15/25/45/60 分钟专注计时器，以及主窗底栏实时进度与专注胶囊。
+17. **第十五阶段（已完成 ✅ · v3.0 全部十五阶段收官）**：世界观深度联动（全局时间轴与角色演化）
+    - 任务单：`docs\DSH-Task-27-TimelineAndEvolution.md`
+    - 核心成果：
+      - **向后兼容模型与纯逻辑引擎（`Storage.cs` + `TimelineEvolutionModel.cs` + `RelationGraph.cs`）**：`Book.Timeline` 可选扩展（`WhenWritingNull`，不改 `SchemaVersion`）；实现事件/角色状态演化/关系阶段演化 CRUD、排序与多条件筛选、1/2/3 级地图标记枚举、只读关系图进度投影（`RelationGraph.CreateCustom`，绝不改写 `book.Knowledge` 原始数据）及可选 AI 草案 JSON 容错解析。
+      - **全局时间轴与三向闭环跳转（`TimelineWindow.cs` + `MapEditorWindow.cs` + `WriterWindow.cs`）**：支持纪年/角色/关键词筛选、事件详情与演化双 Tab 编辑，打通 **时间轴 ↔ 三级地图（自动下钻聚焦标记）↔ 原文（含「返回时间轴」按钮）** 三向闭环跳转。
+      - **关系图剧情进度滑块（`CharacterGraphWindow.cs`）**：有时间轴数据时自动显示「剧情进度演进栏」（默认关闭以保持旧行为兼容），开启后拖动滑块或点击「关系图进度回放」实时演化角色阵营、阶段状态标签、退场标记与关系边（新增/覆写/断绝）；顺手补齐历史遗留缺失词条键 `K.GraphScope`。
+
+*(完整规划与硬件三档规格详见 `docs\ROADMAP-v2.md` 与 `docs\ROADMAP-v3.md`)*
 
 ---
 
 ## 3. 当前基线状态
 
 - 截至交接时，在 `src\` 下全量运行通过：
-  - `NovelsoulChecks.exe`：**491 PASS，0 FAIL**（退出码 0，含原 478 项 + Task 23 核心与发布体检校验 13 项）
-  - `NovelsoulWindowChecks.exe`：**429 PASS，0 FAIL**（退出码 0，含原 417 项 + Task 23 窗口校验 10 项及其他新增断言，无 CLR 断言）
-  - `App\` 已同步打包 `Novelsoul.exe`、`Skills\`（6 份 `SKILL.md`）与 `LICENSE`，无 `.pdb` 或临时垃圾文件。
-  - v2.0 路线图全部十一阶段已完成并通过验收。
+  - `NovelsoulChecks.exe`：**567 PASS，0 FAIL**（退出码 0，含新增 Task 27 核心校验 13 项）
+  - `NovelsoulWindowChecks.exe`：**471 PASS，0 FAIL**（退出码 0，含新增 Task 27 窗口校验 12 项，无 CLR 断言）
+  - v2.0 全部十一阶段与 v3.0 全部四阶段（`DSH-Task-24` ~ `DSH-Task-27`）已完成并通过验收，最新产物已发布至 `App\Novelsoul.exe`。

@@ -81,6 +81,13 @@
 - **AI 地图规划、问书（RAG）与设定一致性检查**：程序化地形生成器配合空间规划 JSON 一键生成三级地图；本地「问书（RAG）」结合中文 Bigram BM25 与可选向量检索，流式回答并支持点击证据跳转原文/角色/设定集/地图；支持按章/全书排查设定矛盾并精准定位原文。
 - **标准化 AI Skills 与单书训练数据导出**：内置 6 份 `Skills/<id>/SKILL.md` 规范与零依赖混合加载器（`AiSkillRegistry`），并支持将单书已确认数据导出为 ShareGPT / Alpaca JSONL 与 Ollama `Modelfile` 模板（用于 Unsloth / LLaMA-Factory 外部微调与自定义模型导回）。
 
+### 🚀 7. v3.0 进阶能力（第 12–15 阶段）
+- **多 AI 接口统一调度**：除本地 Ollama 外，支持 `OpenAI Compatible`、`DeepSeek`、`Gemini API`、`Codex CLI` 与 `Gemini CLI`；本机 API Key 使用 Win32 DPAPI 加密保护（支持环境变量优先），右栏支持预设热切换。
+- **长篇结构升级（卷 → 章与章纲节拍板）**：支持分卷增删改移、跨卷拖拽重排、全书/分卷字数统计，以及分屏章纲梗概与剧情节拍板（不修改正文），TXT 导入导出保留分卷结构。
+- **查找替换、历史快照与码字统计**：支持仅限正文的防 ReDoS 正则查找/替换与撤销；书架外 `Snapshots/` 历史快照与 LCS 行级左右 Diff；独立正向码字统计、连续天数、目标进度与专注计时器。
+- **全局时间轴与角色演化**：时间轴事件、角色状态/阵营与关系阶段演化管理，打通 **时间轴 ↔ 三级地图 ↔ 原文** 三向闭环跳转，并在人物关系图中支持只读剧情进度滑块回放。
+- **中日双语技术档案**：完整技术栈与全仓库源码文件职责对照见 [docs/TECHNICAL_ARCHIVE_ZH_JA.md](docs/TECHNICAL_ARCHIVE_ZH_JA.md)。
+
 ---
 
 ## ⚙️ 本地 AI（Ollama）三步配置
@@ -119,8 +126,8 @@ dotnet run --project src/Novelsoul/Novelsoul.csproj -c Release
 ├── .github/workflows/release.yml # 打 v* 标签自动测试并发布 GitHub Release 绿色包
 ├── src/
 │   ├── Novelsoul/                # WPF 主程序（零第三方 NuGet 依赖）
-│   ├── NovelsoulChecks/          # 纯逻辑核心单元测试（491 项断言）
-│   └── NovelsoulWindowChecks/    # WPF 窗口与三语 UI 自动化测试（429 项断言）
+│   ├── NovelsoulChecks/          # 纯逻辑核心单元测试（567 项断言）
+│   └── NovelsoulWindowChecks/    # WPF 窗口与三语 UI 自动化测试（471 项断言）
 ├── docs/                         # 产品路线图（ROADMAP-v2.md）与各阶段 DSH 任务单
 ├── Skills/                       # 6 份标准化 AI Skill 定义（发布时同步至 App\Skills\）
 ├── NovelsoulSamples/             # 原创示例备份包（《灰潮纪行》《雨夜档案室》）
@@ -136,7 +143,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-当前基线：`NovelsoulChecks` **491 PASS / 0 FAIL**，`NovelsoulWindowChecks` **429 PASS / 0 FAIL**。
+当前基线：`NovelsoulChecks` **567 PASS / 0 FAIL**，`NovelsoulWindowChecks` **471 PASS / 0 FAIL**。
 
 ---
 

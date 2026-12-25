@@ -81,6 +81,13 @@ Runs entirely on your machine via [Ollama](https://ollama.com/) with strict per-
 - **AI Map Planner, Ask-Book (RAG) & Consistency Checker**: Procedural terrain generator paired with spatial planning JSON; local Ask-Book RAG combining Bigram BM25 with optional embeddings and clickable source citations; chapter/full-book consistency contradiction checks with exact offset jumps.
 - **Standardized AI Skills & Single-Book Dataset Export**: 6 standardized `Skills/<id>/SKILL.md` definitions loaded via zero-dependency `AiSkillRegistry`, plus single-book ShareGPT / Alpaca JSONL export and Ollama `Modelfile` generation for external Unsloth / LLaMA-Factory fine-tuning.
 
+### 🚀 7. v3.0 Highlights (Phases 12–15)
+- **Unified Multi-AI Providers**: Supports local Ollama alongside `OpenAI Compatible`, `DeepSeek`, `Gemini API`, `Codex CLI`, and `Gemini CLI` with Win32 DPAPI encrypted keys and live profile switching from the right panel.
+- **Volume → Chapter Hierarchy & Outline Board**: Full volume CRUD, cross-volume chapter reordering, word counts, split synopsis/beat outline board (never alters prose), and volume-aware TXT import/export.
+- **Find/Replace, Snapshots & Writing Stats**: Prose-only regex find/replace with 500ms ReDoS guard and Undo; external `Snapshots/` history with LCS side-by-side diff; positive-delta word count stats, streaks, and focus timer.
+- **Global Timeline & Character Evolution**: Track events, faction/state shifts, and relationship stages with 3-way jumps (**Timeline ↔ 3-Level Map ↔ Manuscript**) and read-only progress slider replay in the relationship graph.
+- **Bilingual Technical Archive (ZH/JA)**: Full stack breakdown and per-file source catalog in [docs/TECHNICAL_ARCHIVE_ZH_JA.md](docs/TECHNICAL_ARCHIVE_ZH_JA.md).
+
 ---
 
 ## ⚙️ Optional Local AI Setup (Ollama)
@@ -123,7 +130,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-Current verified baseline: `NovelsoulChecks` **491 PASS / 0 FAIL**, `NovelsoulWindowChecks` **429 PASS / 0 FAIL**.
+Current verified baseline: `NovelsoulChecks` **567 PASS / 0 FAIL**, `NovelsoulWindowChecks` **471 PASS / 0 FAIL**.
 
 ---
 

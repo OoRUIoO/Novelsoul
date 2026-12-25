@@ -22,7 +22,7 @@ public enum TxtImportMode
 }
 
 /// <summary>One chapter split out during smart TXT import preview.</summary>
-public sealed record TxtChapterDraft(int Index, string Title, string Text, int CharCount);
+public sealed record TxtChapterDraft(int Index, string Title, string Text, int CharCount, string? VolumeTitle = null);
 
 /// <summary>Full decoded and split preview of a TXT file prior to committing into a <see cref="Book"/>.</summary>
 public sealed record TxtImportPreview(
@@ -53,6 +53,14 @@ public static class TxtBookImporter
     private static readonly UnicodeEncoding StrictUtf16Be = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
     private static readonly UnicodeEncoding LenientUtf16Le = new(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: false);
     private static readonly UnicodeEncoding LenientUtf16Be = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: false);
+
+    private static readonly Regex StandaloneVolumeRx = new(
+        @"^(?:第\s*[零一二三四五六七八九十百千万两〇0-9]+\s*[卷部]|卷\s*[零一二三四五六七八九十百千万两〇0-9]+|Volume\s+[0-9IVXLCDM]+|Vol\.?\s*[0-9IVXLCDM]+)(?:$|[\s　:：\-—·]+[^\r\n。！？；，]{1,40}$)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex VolumePrefixInChapterRx = new(
+        @"^((?:第\s*[零一二三四五六七八九十百千万两〇0-9]+\s*[卷部篇集]|卷\s*[零一二三四五六七八九十百千万两〇0-9]+)(?:[\s　:：\-—·]+[^\r\n，。！？；]{1,24})?)[\s　]+(第\s*[零一二三四五六七八九十百千万两〇0-9]+\s*[章回节话話幕集].*)$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex NumberedChapterRx = new(
         @"^(?:(?:第\s*[零一二三四五六七八九十百千万两〇0-9]+\s*[卷部篇集]|卷\s*[零一二三四五六七八九十百千万两〇0-9]+)(?:[\s　:：\-—·]+[^\r\n，。！？；]{1,24})?[\s　]+)?第\s*[零一二三四五六七八九十百千万两〇0-9]+\s*[章回节话話幕集](?:$|[\s　:：\-—·、.|｜【\[（(].*|(?![的之中里上下前后左右内外])[^\r\n。！？；，]{1,30}$)",
@@ -128,17 +136,27 @@ public static class TxtBookImporter
             chapters);
     }
 
-    public static List<Entry> CreateEntries(TxtImportPreview preview)
+    public static List<Entry> CreateEntries(TxtImportPreview preview) =>
+        CreateEntries(preview, targetBook: null);
+
+    public static List<Entry> CreateEntries(TxtImportPreview preview, Book? targetBook)
     {
         var list = new List<Entry>(preview.Chapters.Count);
         foreach (TxtChapterDraft ch in preview.Chapters)
         {
             string title = string.IsNullOrWhiteSpace(ch.Title) ? $"第{ch.Index}章" : ch.Title.Trim();
+            Guid? volumeId = null;
+            if (targetBook != null && !string.IsNullOrWhiteSpace(ch.VolumeTitle))
+            {
+                BookVolume vol = VolumeOutlineModel.FindOrCreateVolumeByTitle(targetBook, ch.VolumeTitle);
+                volumeId = vol.Id;
+            }
             list.Add(new Entry
             {
                 Kind = "章节",
                 Title = title,
-                Text = ch.Text ?? ""
+                Text = ch.Text ?? "",
+                VolumeId = volumeId
             });
         }
         return list;
@@ -154,8 +172,22 @@ public static class TxtBookImporter
             Title = title,
             Knowledge = new KnowledgeBase()
         };
-        book.Entries.AddRange(CreateEntries(preview));
+        book.Entries.AddRange(CreateEntries(preview, book));
         return book;
+    }
+
+    public static bool IsStandaloneVolumeHeadingLine(string trimmedLine)
+    {
+        if (string.IsNullOrEmpty(trimmedLine) || trimmedLine.Length > MaxSpecialHeadingLength)
+            return false;
+        char first = trimmedLine[0];
+        if (first is '“' or '"' or '「' or '『' or '（' or '(')
+            return false;
+        if (trimmedLine.EndsWith('。'))
+            return false;
+        if (NumberedChapterRx.IsMatch(trimmedLine))
+            return false;
+        return StandaloneVolumeRx.IsMatch(trimmedLine);
     }
 
     public static bool IsChapterHeadingLine(string trimmedLine)
@@ -186,6 +218,8 @@ public static class TxtBookImporter
         var chapters = new List<TxtChapterDraft>();
         var preludeLines = new List<string>();
         string? currentTitle = null;
+        string? currentVolume = null;
+        string? activeVolume = null;
         var currentLines = new List<string>();
         bool foundAnyHeading = false;
 
@@ -195,23 +229,46 @@ public static class TxtBookImporter
             while ((line = reader.ReadLine()) != null)
             {
                 string trimmed = line.Trim();
+                if (IsStandaloneVolumeHeadingLine(trimmed))
+                {
+                    if (foundAnyHeading && currentTitle != null)
+                    {
+                        chapters.Add(MakeDraft(chapters.Count + 1, currentTitle, JoinBodyLines(currentLines), currentVolume));
+                        currentTitle = null;
+                        currentLines.Clear();
+                    }
+                    activeVolume = trimmed;
+                    continue;
+                }
+
                 if (IsChapterHeadingLine(trimmed))
                 {
+                    string chapterTitle = trimmed;
+                    string? chapterVolume = activeVolume;
+                    Match prefixMatch = VolumePrefixInChapterRx.Match(trimmed);
+                    if (prefixMatch.Success)
+                    {
+                        chapterVolume = prefixMatch.Groups[1].Value.Trim();
+                        activeVolume = chapterVolume;
+                        chapterTitle = trimmed;
+                    }
+
                     if (!foundAnyHeading)
                     {
                         foundAnyHeading = true;
                         string preludeBody = JoinBodyLines(preludeLines);
                         if (!string.IsNullOrWhiteSpace(preludeBody))
                         {
-                            chapters.Add(MakeDraft(chapters.Count + 1, PreludeChapterTitle, preludeBody));
+                            chapters.Add(MakeDraft(chapters.Count + 1, PreludeChapterTitle, preludeBody, null));
                         }
                     }
                     else if (currentTitle != null)
                     {
-                        chapters.Add(MakeDraft(chapters.Count + 1, currentTitle, JoinBodyLines(currentLines)));
+                        chapters.Add(MakeDraft(chapters.Count + 1, currentTitle, JoinBodyLines(currentLines), currentVolume));
                     }
 
-                    currentTitle = trimmed;
+                    currentTitle = chapterTitle;
+                    currentVolume = chapterVolume;
                     currentLines.Clear();
                 }
                 else
@@ -225,18 +282,18 @@ public static class TxtBookImporter
         if (!foundAnyHeading)
         {
             string wholeBody = JoinBodyLines(preludeLines);
-            chapters.Add(MakeDraft(1, safeFallback, wholeBody));
+            chapters.Add(MakeDraft(1, safeFallback, wholeBody, activeVolume));
         }
         else if (currentTitle != null)
         {
-            chapters.Add(MakeDraft(chapters.Count + 1, currentTitle, JoinBodyLines(currentLines)));
+            chapters.Add(MakeDraft(chapters.Count + 1, currentTitle, JoinBodyLines(currentLines), currentVolume));
         }
 
         return chapters;
     }
 
-    private static TxtChapterDraft MakeDraft(int index, string title, string body) =>
-        new(index, title, body, CountNonWhitespace(body));
+    private static TxtChapterDraft MakeDraft(int index, string title, string body, string? volumeTitle = null) =>
+        new(index, title, body, CountNonWhitespace(body), volumeTitle);
 
     private static string JoinBodyLines(List<string> lines)
     {

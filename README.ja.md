@@ -81,6 +81,13 @@
 - **AI マップ生成・Ask-Book (RAG)・設定整合性チェック**：空間プランニング JSON とプロシージャル地形生成の連携、Bigram BM25＋埋め込み検索による出典ジャンプ付き Q&A、章単位／全巻の設定矛盾チェックを搭載。
 - **標準化 AI スキル＆単一作品データ出力**：6 種の `Skills/<id>/SKILL.md` をゼロ依存で読み込む `AiSkillRegistry` に加え、確定済み設定を ShareGPT / Alpaca JSONL と Ollama `Modelfile` テンプレートとして出力可能（Unsloth / LLaMA-Factory での外部微調整に対応）。
 
+### 🚀 7. v3.0 拡張機能（第 12〜15 段階）
+- **マルチ AI プロバイダ統一制御**：ローカル Ollama に加え、`OpenAI Compatible` / `DeepSeek` / `Gemini API` / `Codex CLI` / `Gemini CLI` に対応。API キーは Win32 DPAPI で暗号化保存し、右パネルから即時切替可能。
+- **巻・章の 2 階層構成＆章アウトライン**：巻の追加・削除・移動、巻をまたぐ章並び替え、文字数集計、本文を汚さない分割アウトライン＆ビートボード、巻構造を保持した TXT 入出力。
+- **検索置換・スナップショット・執筆統計**：本文限定の正規表現検索置換（500ms タイムアウト・Undo 対応）、作品外 `Snapshots/` 履歴と LCS 左右差分比較、正方向のみの執筆統計・連続日数・集中タイマー。
+- **グローバル年表＆キャラ進化**：年表イベントとキャラ勢力／関係の段階的変化を管理し、**年表 ↔ 3 階層マップ ↔ 本文** の 3 方向ジャンプおよび相関図スライダー再生を実現。
+- **日中バイリンガル技術アーカイブ**：技術構成と全ソースファイル役割一覧は [docs/TECHNICAL_ARCHIVE_ZH_JA.md](docs/TECHNICAL_ARCHIVE_ZH_JA.md) を参照してください。
+
 ---
 
 ## ⚙️ ローカル AI（Ollama）の 3 ステップ導入
@@ -123,7 +130,7 @@ dotnet build src/NovelsoulWindowChecks/NovelsoulWindowChecks.csproj -c Release
 src\NovelsoulWindowChecks\bin\Release\net10.0-windows\NovelsoulWindowChecks.exe
 ```
 
-現在のテスト基準：`NovelsoulChecks` **491 PASS / 0 FAIL**、`NovelsoulWindowChecks` **429 PASS / 0 FAIL**。
+現在のテスト基準：`NovelsoulChecks` **567 PASS / 0 FAIL**、`NovelsoulWindowChecks` **471 PASS / 0 FAIL**。
 
 ---
 

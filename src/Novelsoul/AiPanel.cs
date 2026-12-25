@@ -59,6 +59,15 @@ public sealed class AiPanel : Grid
         TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = VerticalAlignment.Center
     };
+    private readonly ComboBox profileCombo = new()
+    {
+        FontSize = 10.5,
+        Padding = new Thickness(4, 1, 4, 1),
+        MinWidth = 88,
+        MaxWidth = 140,
+        Margin = new Thickness(4, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly Button probeButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
     private readonly Button settingsButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
     private readonly Button extractChapterButton = new() { Padding = new Thickness(6, 2, 6, 2), FontSize = 11, Margin = new Thickness(0, 0, 4, 2) };
@@ -136,6 +145,10 @@ public sealed class AiPanel : Grid
         var statusRow = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(statusDot, Dock.Left);
         statusRow.Children.Add(statusDot);
+        profileCombo.SelectionChanged += (_, _) => OnQuickProfileSelected();
+        AutomationProperties.SetAutomationId(profileCombo, "AiPanel.ProfileCombo");
+        DockPanel.SetDock(profileCombo, Dock.Right);
+        statusRow.Children.Add(profileCombo);
         statusText.SetBinding(ToolTipProperty, new Binding(nameof(TextBlock.Text)) { Source = statusText });
         statusRow.Children.Add(statusText);
         headerStack.Children.Add(statusRow);
@@ -310,11 +323,18 @@ public sealed class AiPanel : Grid
     /// <summary>Optional test hook to configure or inspect <see cref="AiArchiveDialog"/> during ShowDialog.</summary>
     public Action<AiArchiveDialog>? ConfigureArchiveDialog { get; set; }
 
+    /// <summary>Optional test hook to bypass the modal MessageBox when confirming cloud/CLI privacy.</summary>
+    public Func<AiProfile, bool>? ConfirmCloudPrivacyOverride { get; set; }
+
+    public ComboBox ProfileCombo => profileCombo;
+
     public void ConfigureSettingsPath(string? path)
     {
         settingsPath = path;
         settings = AiSettingsStore.Load(path);
+        RefreshProfileCombo();
         ApplySettingsToCheckboxes();
+        UpdateSafetyAndGuideText();
         UpdateStatusDisplay();
     }
 
@@ -323,6 +343,13 @@ public sealed class AiPanel : Grid
     {
         client.Dispose();
         client = new OllamaClient(handler, disposeHandler);
+    }
+
+    /// <summary>Replaces the underlying HTTP handler and/or CLI runner for offline automated tests.</summary>
+    public void ConfigureTestClient(HttpMessageHandler? handler, bool disposeHandler = false, IAiCliRunner? cliRunner = null)
+    {
+        client.Dispose();
+        client = new OllamaClient(handler, disposeHandler, cliRunner);
     }
 
     public void SetBook(Book? book)
@@ -422,7 +449,7 @@ public sealed class AiPanel : Grid
 
         try
         {
-            AiProbeResult result = await client.ProbeAsync(settings.Endpoint, settings.AllowLanEndpoint);
+            AiProbeResult result = await client.ProbeAsync(settings);
             isConnected = result.IsOnline;
             lastErrorSummary = result.IsOnline ? null : result.Message;
             UpdateStatusDisplay();
@@ -451,8 +478,11 @@ public sealed class AiPanel : Grid
         if (accepted)
         {
             settings = dialog.ResultSettings.Clone();
+            RefreshProfileCombo();
             ApplySettingsToCheckboxes();
+            UpdateSafetyAndGuideText();
             UpdateStatusDisplay();
+            RebuildChatVisuals();
         }
     }
 
@@ -494,19 +524,11 @@ public sealed class AiPanel : Grid
             IncludeCodex: ctxCodexCheck.IsChecked == true);
 
         Entry? chapter = GetCurrentChapter?.Invoke();
-        AiTierPreset preset = AiSettingsRules.GetPreset(settings.Tier);
         List<AiChatMessage> messages = AiContextBuilder.BuildMessages(
-            targetBook, chapter, ctxOptions, settings.Tier, history, userText);
+            targetBook, chapter, ctxOptions, settings, history, userText);
 
-        var request = new AiChatRequest
-        {
-            Endpoint = settings.Endpoint,
-            AllowLanEndpoint = settings.AllowLanEndpoint,
-            Model = settings.Model,
-            Messages = messages,
-            Temperature = settings.Temperature,
-            NumCtx = preset.OllamaNumCtx
-        };
+        var request = new AiChatRequest { Messages = messages };
+        request.ApplySettings(settings);
 
         var cts = new CancellationTokenSource();
         activeCts = cts;
@@ -719,7 +741,7 @@ public sealed class AiPanel : Grid
 
         if (!sessionsByBook.TryGetValue(currentBook.Id, out List<ChatTurn>? session) || session.Count == 0)
         {
-            emptyGuide.Text = T("Ai.EmptyGuide");
+            emptyGuide.Text = GetEmptyGuideText();
             messagesPanel.Children.Add(emptyGuide);
             return;
         }
@@ -839,21 +861,109 @@ public sealed class AiPanel : Grid
 
     private void UpdateStatusDisplay()
     {
+        AiProfile active = settings.GetActiveProfile();
+        string label = active.Provider == AiProviderKind.Ollama
+            ? AiSettingsRules.TierLabel(active.Tier)
+            : active.Name;
+        string modelText = string.IsNullOrWhiteSpace(active.Model)
+            ? AiSettingsRules.ProviderDisplayName(active.Provider)
+            : active.Model;
+
         if (isConnected)
         {
             statusDot.Fill = OnlineDotBrush;
-            statusText.Text = T("Ai.StatusConnected", AiSettingsRules.TierLabel(settings.Tier), settings.Model);
+            statusText.Text = T("Ai.StatusConnected", label, modelText);
         }
         else if (!string.IsNullOrWhiteSpace(lastErrorSummary))
         {
             statusDot.Fill = ErrorDotBrush;
-            statusText.Text = T("Ai.StatusDisconnected");
+            statusText.Text = active.Provider == AiProviderKind.Ollama
+                ? T("Ai.StatusDisconnected")
+                : T("Ai.StatusDisconnectedProvider", active.Name);
         }
         else
         {
             statusDot.Fill = OfflineDotBrush;
-            statusText.Text = T("Ai.StatusDisconnected");
+            statusText.Text = active.Provider == AiProviderKind.Ollama
+                ? T("Ai.StatusDisconnected")
+                : T("Ai.StatusDisconnectedProvider", active.Name);
         }
+        UpdateSafetyAndGuideText();
+    }
+
+    private string GetEmptyGuideText()
+    {
+        AiProfile active = settings.GetActiveProfile();
+        if (active.Provider == AiProviderKind.Ollama)
+            return T("Ai.EmptyGuide");
+        if (AiSettingsRules.IsCliProvider(active.Provider))
+            return T("Ai.EmptyGuideCli", active.Name);
+        return T("Ai.EmptyGuideRemote", active.Name);
+    }
+
+    private void UpdateSafetyAndGuideText()
+    {
+        AiProfile active = settings.GetActiveProfile();
+        if (active.Provider == AiProviderKind.Ollama)
+            safetyNotice.Text = T("Ai.SafetyNotice");
+        else if (AiSettingsRules.IsCliProvider(active.Provider))
+            safetyNotice.Text = T("Ai.SafetyNoticeCli", active.Name);
+        else
+            safetyNotice.Text = T("Ai.SafetyNoticeCloud", active.Name);
+    }
+
+    public TextBlock SafetyNoticeText => safetyNotice;
+
+    private void RefreshProfileCombo()
+    {
+        suppressContextSave = true;
+        try
+        {
+            AiProfile active = settings.EnsureDefaultProfiles();
+            profileCombo.ItemsSource = null;
+            profileCombo.ItemsSource = settings.Profiles;
+            profileCombo.SelectedItem = active;
+        }
+        finally
+        {
+            suppressContextSave = false;
+        }
+    }
+
+    private void OnQuickProfileSelected()
+    {
+        if (suppressContextSave) return;
+        if (profileCombo.SelectedItem is not AiProfile selected) return;
+        if (string.Equals(selected.Id, settings.ActiveProfileId, StringComparison.Ordinal)) return;
+
+        if (AiSettingsRules.IsRemoteOrCli(selected) && !settings.CloudPrivacyAccepted)
+        {
+            bool accepted = ConfirmCloudPrivacyOverride != null
+                ? ConfirmCloudPrivacyOverride(selected)
+                : MessageBox.Show(
+                    Window.GetWindow(this),
+                    T("Ai.Profile.PrivacyPrompt", selected.Name, AiSettingsRules.ProviderDisplayName(selected.Provider)),
+                    T("Ai.Profile.PrivacyTitle"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information) == MessageBoxResult.Yes;
+
+            if (!accepted)
+            {
+                RefreshProfileCombo();
+                return;
+            }
+            settings.CloudPrivacyAccepted = true;
+        }
+
+        CancelActiveGeneration();
+        settings.ActiveProfileId = selected.Id;
+        settings.SyncActiveProfileToTopLevel();
+        isConnected = false;
+        lastErrorSummary = null;
+        try { AiSettingsStore.Save(settingsPath, settings); } catch { }
+        UpdateStatusDisplay();
+        RebuildChatVisuals();
+        ShowFeedback(T("Ai.Profile.SwitchActive", selected.Name), isError: false);
     }
 
     private void ApplySettingsToCheckboxes()
@@ -930,7 +1040,7 @@ public sealed class AiPanel : Grid
         ctxChapterCheck.Content = T("Ai.Ctx.Chapter");
         ctxCharactersCheck.Content = T("Ai.Ctx.Characters");
         ctxCodexCheck.Content = T("Ai.Ctx.Codex");
-        safetyNotice.Text = T("Ai.SafetyNotice");
+        UpdateSafetyAndGuideText();
         input.ToolTip = T("Ai.InputHint");
 
         AutomationProperties.SetName(probeButton, T("Ai.Btn.Probe"));
@@ -947,8 +1057,10 @@ public sealed class AiPanel : Grid
         AutomationProperties.SetName(presetNamingButton, T("Ai.Preset.Naming"));
         AutomationProperties.SetName(clearChatButton, T("Ai.Btn.Clear"));
         AutomationProperties.SetName(input, T("Ai.Tab"));
+        AutomationProperties.SetName(profileCombo, T("Ai.Profile.Heading"));
         AutomationProperties.SetName(this, T("Ai.Tab"));
 
+        RefreshProfileCombo();
         RefreshReviewBadge();
         UpdateSendButtonAppearance();
         UpdateStatusDisplay();

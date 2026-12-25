@@ -581,15 +581,9 @@ public static class AiImagePromptGenerator
 
         AiTierPreset tierPreset = AiSettingsRules.GetPreset(settings.Tier);
         AiSkillDefinition skill = AiSkillRegistry.GetSkill(AiSkillIds.ImagePrompt);
-        var request = new AiChatRequest
-        {
-            Endpoint = settings.Endpoint,
-            AllowLanEndpoint = settings.AllowLanEndpoint,
-            Model = settings.Model,
-            Messages = BuildPromptMessages(input),
-            Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
-            NumCtx = tierPreset.OllamaNumCtx
-        };
+        var request = new AiChatRequest { Messages = BuildPromptMessages(input) };
+        request.ApplySettings(settings);
+        request.Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature);
 
         try
         {

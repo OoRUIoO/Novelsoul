@@ -70,6 +70,10 @@ internal static partial class Program
         RunTask21WindowChecks(store, root);
         RunTask22WindowChecks(store, root);
         RunTask23WindowChecks(store, root);
+        RunTask24WindowChecks(store, root);
+        RunTask25WindowChecks(store, root);
+        RunTask26WindowChecks(store, root);
+        RunTask27WindowChecks(store, root);
         Console.WriteLine("[stage] day-16 perf");
         RunDay16PerfChecks(window);
         RunDay16MinimumLayoutChecks(window);

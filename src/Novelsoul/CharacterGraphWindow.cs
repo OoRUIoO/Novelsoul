@@ -67,6 +67,16 @@ public sealed class CharacterGraphWindow : Window
     private readonly ComboBox tagFilterBox;
     private readonly ComboBox categoryFilterBox;
     private readonly WrapPanel legendPanel;
+    private readonly Border timelineBar;
+    private readonly CheckBox timelineModeCheck;
+    private readonly Button timelinePrevButton;
+    private readonly Button timelineNextButton;
+    private readonly Slider timelineSlider;
+    private readonly TextBlock timelineStepLabel;
+    private readonly TextBlock timelineChangeSummary;
+    private List<StoryProgressStep> timelineSteps = new();
+    private Dictionary<Guid, CharacterStateChange> activeEvolvedStates = new();
+    private bool syncingTimeline;
     private readonly DispatcherTimer layoutPersistDebounce = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     private bool suppressZoom;
@@ -105,6 +115,10 @@ public sealed class CharacterGraphWindow : Window
     public ComboBox CategoryFilterBox => categoryFilterBox;
     public Button AddRelationButton => addRelationButton;
     public Button ExportPngButton => exportPngButton;
+    public CheckBox TimelineModeCheck => timelineModeCheck;
+    public Slider TimelineSlider => timelineSlider;
+    public TextBlock TimelineStepLabel => timelineStepLabel;
+    public RelationGraph CurrentGraph => graph;
 
     internal static void ClearMemoryCacheForTests() => Saved.Clear();
 
@@ -326,9 +340,70 @@ public sealed class CharacterGraphWindow : Window
         filterBar.Children.Add(legendPanel);
 
         toolbarStack.Children.Add(filterBar);
+
+        // Optional timeline replay bar (shown only when the book has timeline/evolution data)
+        timelineModeCheck = new CheckBox
+        {
+            Content = T("G.TimelineMode"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        timelinePrevButton = OutlineButton(T("G.TimelinePrev"), () => StepTimeline(-1));
+        timelinePrevButton.Padding = new Thickness(6, 1, 6, 1);
+        timelinePrevButton.Margin = new Thickness(0, 0, 4, 0);
+        timelineSlider = new Slider
+        {
+            Width = 170,
+            Minimum = 0,
+            Maximum = 0,
+            TickFrequency = 1,
+            IsSnapToTickEnabled = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        timelineNextButton = OutlineButton(T("G.TimelineNext"), () => StepTimeline(1));
+        timelineNextButton.Padding = new Thickness(6, 1, 6, 1);
+        timelineNextButton.Margin = new Thickness(0, 0, 8, 0);
+        timelineStepLabel = new TextBlock
+        {
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = CharacterUi.Ink,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0)
+        };
+        timelineChangeSummary = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = CharacterUi.Muted,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var tlPanel = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        tlPanel.Children.Add(timelineModeCheck);
+        tlPanel.Children.Add(timelinePrevButton);
+        tlPanel.Children.Add(timelineSlider);
+        tlPanel.Children.Add(timelineNextButton);
+        tlPanel.Children.Add(timelineStepLabel);
+        tlPanel.Children.Add(timelineChangeSummary);
+        timelineBar = new Border
+        {
+            BorderBrush = CharacterUi.Line,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 4, 0, 2),
+            Margin = new Thickness(0, 2, 0, 0),
+            Child = tlPanel,
+            Visibility = Visibility.Collapsed
+        };
+        timelineModeCheck.Checked += (_, _) => { if (!syncingTimeline) ApplyTimelineMode(); };
+        timelineModeCheck.Unchecked += (_, _) => { if (!syncingTimeline) ApplyTimelineMode(); };
+        timelineSlider.ValueChanged += (_, _) => { if (!syncingTimeline && timelineModeCheck.IsChecked == true) ApplyTimelineMode(); };
+        toolbarStack.Children.Add(timelineBar);
+
         toolbar.Child = toolbarStack;
         Grid.SetRow(toolbar, 0);
         root.Children.Add(toolbar);
+        RefreshTimelineBar();
 
         var body = new Grid();
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -748,6 +823,13 @@ public sealed class CharacterGraphWindow : Window
     /// <summary>Re-projects the graph from the book, keeping zoom, pan, pinned nodes and selection.</summary>
     public void RefreshGraph()
     {
+        RefreshTimelineBar();
+        if (timelineModeCheck.IsChecked == true && timelineSteps.Count > 0)
+        {
+            ApplyTimelineMode();
+            return;
+        }
+        activeEvolvedStates.Clear();
         RelationGraph fresh = RelationGraph.BuildCharacters(book);
         if (SameGraph(fresh, graph)) return;
 
@@ -925,6 +1007,100 @@ public sealed class CharacterGraphWindow : Window
         }
 
         if (fitAfter && !noVisible) surface.Fit();
+    }
+
+    public void FocusTimelineEvent(Guid eventId)
+    {
+        RefreshTimelineBar();
+        if (timelineSteps.Count == 0) return;
+        int idx = timelineSteps.FindIndex(s => s.EventId == eventId);
+        if (idx < 0) idx = timelineSteps.Count - 1;
+        syncingTimeline = true;
+        try
+        {
+            timelineModeCheck.IsChecked = true;
+            timelineSlider.Value = idx;
+        }
+        finally { syncingTimeline = false; }
+        ApplyTimelineMode();
+    }
+
+    private void RefreshTimelineBar()
+    {
+        bool hasData = TimelineEvolutionModel.HasTimelineData(book);
+        timelineSteps = hasData ? TimelineEvolutionModel.BuildProgressSteps(book) : new List<StoryProgressStep>();
+        timelineBar.Visibility = hasData && timelineSteps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        syncingTimeline = true;
+        try
+        {
+            timelineSlider.Maximum = Math.Max(0, timelineSteps.Count - 1);
+            if (timelineSlider.Value > timelineSlider.Maximum)
+                timelineSlider.Value = timelineSlider.Maximum;
+        }
+        finally { syncingTimeline = false; }
+        UpdateTimelineLabels(timelineModeCheck.IsChecked == true ? (int)Math.Round(timelineSlider.Value) : -1, 0, 0);
+    }
+
+    private void StepTimeline(int delta)
+    {
+        if (timelineSteps.Count == 0) return;
+        if (timelineModeCheck.IsChecked != true)
+        {
+            syncingTimeline = true;
+            timelineModeCheck.IsChecked = true;
+            syncingTimeline = false;
+        }
+        int next = Math.Clamp((int)Math.Round(timelineSlider.Value) + delta, 0, timelineSteps.Count - 1);
+        timelineSlider.Value = next;
+    }
+
+    private void ApplyTimelineMode()
+    {
+        bool active = timelineModeCheck.IsChecked == true && timelineSteps.Count > 0;
+        timelinePrevButton.IsEnabled = active;
+        timelineSlider.IsEnabled = active;
+        timelineNextButton.IsEnabled = active;
+
+        double zoom = surface.Zoom;
+        Vector pan = surface.Pan;
+        if (active)
+        {
+            int idx = Math.Clamp((int)Math.Round(timelineSlider.Value), 0, timelineSteps.Count - 1);
+            EvolvedGraphSnapshot snap = TimelineEvolutionModel.BuildGraphAtStep(book, idx);
+            graph = snap.Graph;
+            activeEvolvedStates = snap.ActiveCharacterStates;
+            UpdateTimelineLabels(idx, snap.ActiveCharacterStates.Count, snap.AppliedRelationChanges.Count);
+        }
+        else
+        {
+            graph = RelationGraph.BuildCharacters(book);
+            activeEvolvedStates.Clear();
+            UpdateTimelineLabels(-1, 0, 0);
+        }
+
+        PopulateFilterControls();
+        BuildGraph();
+        if (zoom > 0) surface.SetViewport(zoom, pan);
+        UpdateDetails(selectedId, selectedEdgeKey);
+    }
+
+    private void UpdateTimelineLabels(int idx, int stateCount, int relCount)
+    {
+        if (timelineSteps.Count == 0)
+        {
+            timelineStepLabel.Text = T("G.TimelineStepEmpty");
+            timelineChangeSummary.Text = "";
+            return;
+        }
+        if (idx < 0 || idx >= timelineSteps.Count)
+        {
+            timelineStepLabel.Text = "";
+            timelineChangeSummary.Text = "";
+            return;
+        }
+        StoryProgressStep step = timelineSteps[idx];
+        timelineStepLabel.Text = string.IsNullOrWhiteSpace(step.Era) ? step.Label : $"{step.Era} · {step.Label}";
+        timelineChangeSummary.Text = T("G.TimelineChanges", stateCount, relCount);
     }
 
     public void ClearFilters()
@@ -1400,6 +1576,25 @@ public sealed class CharacterGraphWindow : Window
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 2)
             });
+            if (activeEvolvedStates.TryGetValue(id, out CharacterStateChange? evoState))
+            {
+                detailsHost.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF6, 0xDF)),
+                    BorderBrush = CharacterUi.Line,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(6, 4, 6, 4),
+                    Margin = new Thickness(0, 2, 0, 6),
+                    Child = new TextBlock
+                    {
+                        Text = T("G.TimelineStateCard", evoState.StageLabel, evoState.StatusSummary),
+                        FontSize = 11.5,
+                        Foreground = CharacterUi.Ink,
+                        TextWrapping = TextWrapping.Wrap
+                    }
+                });
+            }
             string subtitle = string.IsNullOrWhiteSpace(node.TypeName) ? T("K.GraphUnknownType") : node.TypeName;
             if (!string.IsNullOrWhiteSpace(node.Faction)) subtitle += " · " + node.Faction;
             detailsHost.Children.Add(new TextBlock

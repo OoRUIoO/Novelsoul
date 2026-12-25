@@ -28,7 +28,30 @@ public static class AiContextBuilder
         string? activeQuery = null)
     {
         AiTierPreset preset = AiSettingsRules.GetPreset(tier);
-        int maxBudget = Math.Max(512, preset.ContextBudgetChars);
+        return BuildSystemPromptWithBudget(book, currentChapter, options, preset.ContextBudgetChars, activeQuery);
+    }
+
+    public static string BuildSystemPrompt(
+        Book? book,
+        Entry? currentChapter,
+        AiContextOptions options,
+        AiSettings settings,
+        string? activeQuery = null)
+    {
+        int budget = settings != null
+            ? settings.GetEffectiveContextBudgetChars()
+            : AiSettingsRules.GetPreset(AiHardwareTier.Standard).ContextBudgetChars;
+        return BuildSystemPromptWithBudget(book, currentChapter, options, budget, activeQuery);
+    }
+
+    public static string BuildSystemPromptWithBudget(
+        Book? book,
+        Entry? currentChapter,
+        AiContextOptions options,
+        int maxBudgetChars,
+        string? activeQuery = null)
+    {
+        int maxBudget = Math.Max(512, maxBudgetChars);
 
         var sb = new StringBuilder(Math.Min(maxBudget, 2048));
         sb.Append(SystemPreamble);
@@ -123,10 +146,54 @@ public static class AiContextBuilder
         return messages;
     }
 
+    public static List<AiChatMessage> BuildMessages(
+        Book? book,
+        Entry? currentChapter,
+        AiContextOptions options,
+        AiSettings settings,
+        IReadOnlyList<AiChatMessage> history,
+        string? newUserMessage = null)
+    {
+        AiProfile active = settings.GetActiveProfile();
+        var messages = new List<AiChatMessage>
+        {
+            new("system", BuildSystemPrompt(book, currentChapter, options, settings, newUserMessage))
+        };
+
+        int maxHistoryTurns = active.Provider != AiProviderKind.Ollama
+            ? 24
+            : active.Tier switch
+            {
+                AiHardwareTier.Light => 6,
+                AiHardwareTier.Enhanced => 16,
+                _ => 10
+            };
+
+        if (history != null && history.Count > 0)
+        {
+            int start = Math.Max(0, history.Count - maxHistoryTurns);
+            for (int i = start; i < history.Count; i++)
+            {
+                AiChatMessage msg = history[i];
+                if (msg.Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(msg.Content))
+                    messages.Add(msg);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(newUserMessage))
+            messages.Add(new AiChatMessage("user", newUserMessage.Trim()));
+
+        return messages;
+    }
+
     private static string BuildChapterSection(Entry chapter, int budget)
     {
         var sb = new StringBuilder();
         sb.Append("【当前章节】").Append(chapter.Title).Append('\n');
+        if (!string.IsNullOrWhiteSpace(chapter.Synopsis))
+        {
+            sb.Append("【本章章纲】").Append(chapter.Synopsis.Trim()).Append('\n');
+        }
         string text = (chapter.Text ?? "").Trim();
         if (text.Length == 0)
         {

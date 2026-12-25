@@ -8,12 +8,20 @@ dist/
 # Windows shortcuts
 *.lnk
 
-# .NET build outputs & local offline build home
+# .NET build outputs & local offline build home (compatible with git 1.8.x)
+bin/
+obj/
+.buildhome/
+test-data/
+probe-data/
 **/bin/
 **/obj/
 **/.buildhome/
 **/test-data/
 **/probe-data/
+
+# Duplicate draft skills directory (canonical copy lives in Skills/)
+chatgpt-skill/
 
 # IDE & OS files
 .vs/

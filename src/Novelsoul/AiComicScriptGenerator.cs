@@ -426,15 +426,9 @@ public static class AiComicScriptGenerator
             List<AiChatMessage> messages = BuildChunkMessages(
                 book, chapterTitle, chunks[i], i, chunks.Count, nextShotNumber, lastShotSummary, anchors, stylePreset);
 
-            var request = new AiChatRequest
-            {
-                Endpoint = settings.Endpoint,
-                AllowLanEndpoint = settings.AllowLanEndpoint,
-                Model = settings.Model,
-                Messages = messages,
-                Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
-                NumCtx = tierPreset.OllamaNumCtx
-            };
+            var request = new AiChatRequest { Messages = messages };
+            request.ApplySettings(settings);
+            request.Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature);
 
             AiStructuredRetryResult raw;
             try

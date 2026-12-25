@@ -247,15 +247,9 @@ public static class AiConsistencyChecker
                 if (pauseWaitAsync != null) await pauseWaitAsync().ConfigureAwait(false);
 
                 var messages = BuildMessages(book, chapter, segment, baseline);
-                var req = new AiChatRequest
-                {
-                    Endpoint = settings.Endpoint,
-                    AllowLanEndpoint = settings.AllowLanEndpoint,
-                    Model = settings.Model,
-                    Messages = messages,
-                    Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature),
-                    NumCtx = preset.OllamaNumCtx
-                };
+                var req = new AiChatRequest { Messages = messages };
+                req.ApplySettings(settings);
+                req.Temperature = AiSkillRegistry.ResolveTemperature(skill, settings.Temperature);
 
                 AiStructuredRetryResult res = await client.GenerateStructuredWithRetryAsync(
                     req,
